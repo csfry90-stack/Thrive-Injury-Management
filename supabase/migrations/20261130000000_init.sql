@@ -71,7 +71,7 @@ create sequence public.case_ref_seq start 1001;
 create table public.cases (
   id uuid primary key default gen_random_uuid(),
   ref text not null unique default ('TH-' || nextval('public.case_ref_seq')),
-  employer_id uuid not null,
+  employer_id uuid not null references public.employers (id) on delete restrict,
   worker_id uuid not null,
   injury text not null,
   injury_date date,
@@ -428,6 +428,33 @@ begin
                             coalesce(p_document, p_case), p_case, emp, null, null);
 end $$;
 
+-- Thrive opens a case: creates the worker and the case together.
+create or replace function public.open_case(
+  p_employer uuid, p_worker_name text, p_job_title text, p_site text,
+  p_injury text, p_injury_date date, p_claim_number text, p_insurer text
+) returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare w uuid; c public.cases;
+begin
+  if not private.is_thrive() then raise exception 'not allowed' using errcode = '42501'; end if;
+  insert into public.workers (employer_id, full_name, job_title, site)
+  values (p_employer, trim(p_worker_name), nullif(trim(p_job_title), ''), nullif(trim(p_site), ''))
+  returning id into w;
+  insert into public.cases (employer_id, worker_id, injury, injury_date, claim_number, insurer, stage, hours_per_day_now)
+  values (p_employer, w, trim(p_injury), p_injury_date, nullif(trim(p_claim_number), ''), nullif(trim(p_insurer), ''),
+          case when nullif(trim(p_claim_number), '') is null then 0 else 1 end, 0)
+  returning * into c;
+  insert into public.case_events (case_id, employer_id, occurred_on, body, is_key, created_by)
+  values (c.id, c.employer_id, coalesce(p_injury_date, (now() at time zone 'Australia/Perth')::date), 'Injury reported.', true, auth.uid());
+  insert into public.case_events (case_id, employer_id, body, is_key, created_by)
+  values (c.id, c.employer_id, 'Case opened. ' || coalesce((select full_name from public.profiles where id = auth.uid()), 'Thrive') || ' (Thrive) coordinating.', true, auth.uid());
+  return c.ref;
+end $$;
+
+revoke execute on function public.open_case(uuid, text, text, text, text, date, text, text) from public, anon;
+grant execute on function public.open_case(uuid, text, text, text, text, date, text, text) to authenticated;
+
 revoke execute on function public.respond_to_meeting(uuid, public.meeting_state) from public, anon;
 revoke execute on function public.complete_document_action(uuid) from public, anon;
 revoke execute on function public.log_access(text, uuid, uuid) from public, anon;
@@ -456,3 +483,7 @@ create policy case_documents_employer_read on storage.objects for select to auth
         and private.can_read_employer(d.employer_id)
     )
   );
+
+-- Only the functions above may write audit rows.
+revoke execute on function private.log_audit(text, text, uuid, uuid, uuid, text[], jsonb) from public, authenticated;
+revoke execute on function private.audit_row() from public, authenticated;
