@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+.env
+.env.*
+!.env.example
+*.log
+.netlify/
+supabase/.branches
+supabase/.temp
+test-results/
+playwright-report/
+tsconfig.tsbuildinfo
+next-env.d.ts
