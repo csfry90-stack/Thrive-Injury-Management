@@ -8,12 +8,17 @@ import type { LoadedCase } from "@/lib/data";
 import type { Meeting } from "@/lib/types";
 import { completeDocument, respondToMeeting } from "@/app/(portal)/employer-actions";
 import * as Admin from "./AdminPanels";
+import { CompliancePanel } from "./Compliance";
+import { MessagesTab } from "./Messages";
+import { ProgramTab } from "./ProgramTab";
 
 export const CASE_TABS = [
   ["overview", "Overview"],
   ["rtw", "Return to work"],
+  ["program", "RTW program"],
   ["meetings", "Meetings"],
   ["documents", "Documents"],
+  ["messages", "Messages"],
   ["history", "History"],
 ] as const;
 export type CaseTab = (typeof CASE_TABS)[number][0] | "thrive";
@@ -51,7 +56,7 @@ export function MeetingState({ m, canRespond }: { m: Meeting; canRespond: boolea
   );
 }
 
-export function CaseView({ data, tab, isAdmin }: { data: LoadedCase; tab: CaseTab; isAdmin: boolean }) {
+export function CaseView({ data, tab, isAdmin, templates = [] }: { data: LoadedCase; tab: CaseTab; isAdmin: boolean; templates?: { id: string; name: string }[] }) {
   const { c } = data;
   const base = isAdmin ? `/admin/cases/${c.ref}` : `/cases/${c.ref}`;
   const tabs: (readonly [CaseTab, string])[] = [...CASE_TABS, ...(isAdmin ? [["thrive", "Notes and hours"] as const] : [])];
@@ -147,6 +152,7 @@ export function CaseView({ data, tab, isAdmin }: { data: LoadedCase; tab: CaseTa
               </dl>
             </section>
           </div>
+          <CompliancePanel data={data} isAdmin={isAdmin} />
           {isAdmin ? <Admin.OverviewPanels data={data} /> : null}
           <p className="privacy">
             <Icon name="shield" />
@@ -259,6 +265,7 @@ export function CaseView({ data, tab, isAdmin }: { data: LoadedCase; tab: CaseTa
               <p className="empty">No documents yet.</p>
             )}
           </section>
+          {isAdmin || data.letters.length ? <Admin.LettersPanel data={data} isAdmin={isAdmin} templates={templates} /> : null}
           {isAdmin ? <Admin.UploadPanel caseId={c.id} employerId={c.employer_id} /> : null}
         </>
       ) : null}
@@ -287,6 +294,8 @@ export function CaseView({ data, tab, isAdmin }: { data: LoadedCase; tab: CaseTa
         </>
       ) : null}
 
+      {tab === "program" ? <ProgramTab data={data} isAdmin={isAdmin} /> : null}
+      {tab === "messages" ? <MessagesTab data={data} isAdmin={isAdmin} /> : null}
       {tab === "thrive" && isAdmin ? <Admin.ThrivePanels data={data} /> : null}
     </>
   );

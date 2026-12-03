@@ -67,6 +67,26 @@ export function OverviewPanels({ data }: { data: LoadedCase }) {
               <input id="ins" name="insurer" defaultValue={c.insurer ?? ""} />
             </div>
           </div>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="isd">First day of incapacity</label>
+              <input id="isd" name="incapacity_start_date" type="date" defaultValue={c.incapacity_start_date ?? ""} />
+              <span className="hint">Starts the 12-month employment obligation period.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="crd">Claim form received</label>
+              <input id="crd" name="claim_received_date" type="date" defaultValue={c.claim_received_date ?? ""} />
+            </div>
+            <div className="field">
+              <label htmlFor="tdr">Treating doctor</label>
+              <input id="tdr" name="treating_doctor" defaultValue={c.treating_doctor ?? ""} />
+            </div>
+            <div className="field">
+              <label htmlFor="dng">Dismissal notice given</label>
+              <input id="dng" name="dismissal_notice_given_on" type="date" defaultValue={c.dismissal_notice_given_on ?? ""} />
+              <span className="hint">Only if the employer has given the 28-day notice.</span>
+            </div>
+          </div>
           <div className="field">
             <label htmlFor="next">Next step</label>
             <input id="next" name="next_step" defaultValue={c.next_step ?? ""} placeholder="e.g. Case conference 11 Dec" />
@@ -86,7 +106,15 @@ export function OverviewPanels({ data }: { data: LoadedCase }) {
           <CaseId id={c.id} />
           <div className="form-grid">
             <div className="field">
-              <label htmlFor="cap">Capacity</label>
+              <label htmlFor="capk">Kind of capacity</label>
+              <select id="capk" name="capacity_kind" defaultValue="partial">
+                <option value="unfit">No capacity (unfit for work)</option>
+                <option value="partial">Partial capacity (modified duties or hours)</option>
+                <option value="fit">Fit for pre-injury duties</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="cap">Capacity, as written</label>
               <input id="cap" name="capacity" list="caps" required placeholder="Modified duties" />
               <datalist id="caps">
                 <option value="Unfit for work" />
@@ -373,5 +401,43 @@ export function ThrivePanels({ data }: { data: LoadedCase }) {
         </div>
       </section>
     </div>
+  );
+}
+
+export function LettersPanel({ data, isAdmin, templates }: { data: LoadedCase; isAdmin: boolean; templates: { id: string; name: string }[] }) {
+  return (
+    <section className="panel">
+      <h2>Letters</h2>
+      {data.letters.length ? (
+        <div className="list">
+          {data.letters.map((l) => (
+            <div className="row" key={l.id}>
+              <div className="ficon">LTR</div>
+              <div className="grow">
+                <b>{l.title}</b>
+                <small>{fmtDate(l.created_at)}</small>
+              </div>
+              {isAdmin ? <span className="badge-mini">{l.shared_with_employer ? "Shared" : "Thrive only"}</span> : null}
+              <a className="btn" href={`/letters/${l.id}`}>Open</a>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="empty">No letters yet.</p>
+      )}
+      {isAdmin ? (
+        <ActionForm action={A.createLetter} className="form-actions" style={{ marginTop: 12 }}>
+          <input type="hidden" name="ref" value={data.c.ref} />
+          <select name="template_id" className="sel" aria-label="Letter template" required defaultValue="">
+            <option value="" disabled>Choose a template</option>
+            {templates.map((t) => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </select>
+          <SubmitButton>Write letter</SubmitButton>
+          <a className="btn link" href="/admin/templates">Edit templates</a>
+        </ActionForm>
+      ) : null}
+    </section>
   );
 }

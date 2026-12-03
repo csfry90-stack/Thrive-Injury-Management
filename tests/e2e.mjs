@@ -95,7 +95,30 @@ try {
   await page.waitForSelector("text=Done by employer");
   check(true, "Employer can mark the plan as signed");
 
+  // Stage 2: compliance dates, program sign-off, messages, email alerts setting.
+  await page.goto(`${BASE}/cases/TH-1042`);
+  check((await page.textContent("main")).includes("WA compliance dates"), "Employer sees the WA compliance dates");
+  await page.click("a[role=tab]:has-text('RTW program')");
+  await page.waitForSelector("h2:has-text('Return to work program, version 1')");
+  await shot(page, "05b-employer-program");
+  await page.click("button:has-text('Sign as the employer')");
+  await page.waitForSelector("button:has-text('Sign as the employer')", { state: "detached" });
+  check((await page.textContent("main")).includes("Alex Morgan"), "Employer can sign the return to work program");
+  await page.click("a[role=tab]:has-text('Messages')");
+  await page.waitForSelector("h2:has-text('Messages with Thrive')");
+  check(!(await page.textContent("main")).includes("Liability accepted"), "Logged insurer email stays Thrive only");
+  await page.fill("textarea[name=body]", "Automated check message from Alex");
+  await page.click("button:has-text('Send')");
+  await page.waitForSelector("text=Automated check message from Alex");
+  check(true, "Employer can send Thrive a message");
+  await shot(page, "05c-employer-messages");
+
   await page.goto(`${BASE}/account`);
+  await page.click("button:has-text('Turn email alerts off')");
+  await page.waitForSelector("button:has-text('Turn email alerts on')");
+  await page.click("button:has-text('Turn email alerts on')");
+  await page.waitForSelector("button:has-text('Turn email alerts off')");
+  check(true, "Employer can turn email alerts off and on");
   await shot(page, "07-employer-account");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/cases/TH-1042`);
@@ -150,6 +173,46 @@ try {
   check((await a.inputValue("#stage")) === "5" && (await a.textContent(".head .pill")).includes("Full duties"), "Cam can change the stage, and the form shows the saved value");
   await shot(a, "14-admin-case");
 
+  // Stage 2: messages, program builder, letters, alerts.
+  await a.goto(`${BASE}/admin/cases/TH-1042?tab=messages`);
+  const thread = await a.textContent("main");
+  check(thread.includes("Liability accepted") && thread.includes("Automated check message from Alex"), "Cam sees the logged email and the employer's message");
+  await a.goto(`${BASE}/admin/cases/TH-1042?tab=program`);
+  await a.click("button:has-text('Start version 2')");
+  await a.waitForSelector("h2:has-text('Draft program, version 2')");
+  await a.fill("#pg", "Pre-injury duties, full time, by end of January");
+  await a.click("button:has-text('Save draft')");
+  await a.waitForSelector("text=Draft saved");
+  await shot(a, "16-admin-program-draft");
+  await a.click("button:has-text('Issue to the employer')");
+  await a.waitForSelector("h2:has-text('Return to work program, version 2')");
+  check(true, "Cam can draft and issue a new program version");
+  const printHref = await a.locator("a:has-text('Open the IM1 version to print')").getAttribute("href");
+  await a.goto(`${BASE}${printHref}`);
+  const printed = await a.textContent("body");
+  check(printed.includes("IM1") && printed.includes("Pre-injury duties, full time"), "Printable program is set out for IM1");
+  await shot(a, "17-program-print");
+
+  await a.goto(`${BASE}/admin/cases/TH-1042?tab=documents`);
+  await a.selectOption("select[name=template_id]", { label: "Employer case update" });
+  await a.click("button:has-text('Write letter')");
+  await a.waitForURL(/\/letters\/.+edit=1/);
+  const letterBody = await a.inputValue("#lb");
+  check(letterBody.includes("Jordan") && !letterBody.includes("{{"), "Letter is filled in from the case");
+  await a.check("input[name=shared]");
+  await a.click("button:has-text('Save letter')");
+  await a.waitForSelector(".alert.ok");
+  check(true, "Cam can write and share a letter from a template");
+  await shot(a, "18-letter-edit");
+
+  await a.goto(`${BASE}/admin`);
+  await a.click("button:has-text(\"Send today's alerts now\")");
+  await a.waitForSelector("text=/Sent \\d+ email|Nothing new to send/");
+  check(true, "Cam can send today's alerts now");
+  await shot(a, "10b-admin-dashboard-alerts");
+  const cronNoAuth = await fetch(`${BASE}/api/cron/daily-alerts`, { method: "POST" });
+  check(cronNoAuth.status === 401, "The daily alerts endpoint refuses calls without the secret");
+
   await a.goto(`${BASE}/admin/cases/new`);
   await a.selectOption("#ne", { label: "Ironbark Fabrication" });
   await a.fill("#nw", "Sam Example");
@@ -187,7 +250,22 @@ try {
   check(file.ok && (await file.text()).startsWith("%PDF"), "The signed link serves the file");
   const gp = await p3.request.get(`${BASE}/documents/00000000-0000-0000-0000-000000000000`, { maxRedirects: 0 });
   check(gp.status() === 404, "Unknown or unshared documents return not found");
+  check((await p3.textContent("main")).includes("Employer case update: Jordan Ellis"), "Employer sees the shared letter");
+  await p3.goto(`${BASE}/cases/TH-1042?tab=program`);
+  check((await p3.textContent("main")).includes("version 2"), "Employer sees the newly issued program");
   await ctx3.close();
+
+  // --- Alert emails reached the employer, without health details ----------------
+  const alexMail = await (await fetch("http://127.0.0.1:54324/api/v1/search?query=to:alex.morgan@coastal.example")).json();
+  check((alexMail.messages?.length ?? 0) >= 2, `Employer got alert emails (${alexMail.messages?.length ?? 0})`);
+  let leaked = false;
+  for (const m of alexMail.messages ?? []) {
+    const full = await (await fetch(`http://127.0.0.1:54324/api/v1/message/${m.ID}`)).json();
+    if (/Lifting|10 kg|Ellis|back strain|wrist|fracture/i.test(full.Text + full.Subject)) leaked = true;
+  }
+  check(!leaked, "Alert emails carry no health details or full worker names");
+  const camMail = await (await fetch("http://127.0.0.1:54324/api/v1/search?query=to:cam@thrive.example")).json();
+  check((camMail.messages?.length ?? 0) >= 1, "Cam got an alert email for the employer's message");
 
   // --- Invite email arrives and leads to set-password ---------------------------
   const mail = await (await fetch("http://127.0.0.1:54324/api/v1/search?query=to:robin@harbour.example")).json();

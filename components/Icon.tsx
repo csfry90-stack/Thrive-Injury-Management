@@ -6,6 +6,7 @@ const PATHS = {
   allcases: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   employers: '<path d="M3 21V8l6-4v17"/><path d="M9 21V10h12v11"/><path d="M13 14h4M13 17h4"/>',
   newcase: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  letters: '<path d="M4 4h16v16H4z"/><path d="M4 7l8 6 8-6"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
 } as const;

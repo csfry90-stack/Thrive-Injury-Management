@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
 
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/auth/confirm"];
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/auth/confirm", "/api/cron"];
 // Signed in with a password but not yet the second factor: only these pages.
 const AAL1_PATHS = ["/mfa", "/set-password", "/auth/signout"];
 const ACTIVITY_COOKIE = "thrive_active";

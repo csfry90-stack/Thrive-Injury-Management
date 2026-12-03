@@ -39,7 +39,7 @@ Open http://localhost:3000. The local seed data is made up. Sign in with any of 
 - `alex.morgan@coastal.example` (Coastal Logistics)
 - `t.brooks@ironbark.example` (Ironbark Fabrication)
 
-The first sign-in asks you to scan a QR code with an authenticator app. Emails (invites, password resets) land in the local inbox at http://127.0.0.1:54324.
+The first sign-in asks you to scan a QR code with an authenticator app. Emails (invites, password resets, alerts) land in the local inbox at http://127.0.0.1:54324. For alerts, add `SMTP_HOST=127.0.0.1`, `SMTP_PORT=54325` and a `CRON_SECRET` to `.env.local`.
 
 ### Tests
 
@@ -60,9 +60,9 @@ Do these once, in order. Nothing here is automated.
    - Multi-factor: turn on **TOTP** (authenticator app).
    - URL configuration: Site URL `https://<portal address>`, and add `https://<portal address>/**` to redirect URLs.
    - Email templates: copy `supabase/templates/invite.html` into "Invite user" and `recovery.html` into "Reset password".
-   - SMTP: connect a sending service such as Resend so emails come from a Thrive address. Supabase's built-in sender is for testing only.
+   - SMTP: connect a sending service such as Resend so emails come from a Thrive address. Supabase's built-in sender is for testing only. Use the same service for the portal's `SMTP_*` settings, which send the alerts.
    - Password policy: minimum 12 characters, upper and lower case letters and digits.
-4. **Netlify.** Add a new site from this repository on Thrive's existing Netlify account. Set environment variables from `.env.example` with the live values. Keep `SUPABASE_SECRET_KEY` secret.
+4. **Netlify.** Add a new site from this repository on Thrive's existing Netlify account. Set environment variables from `.env.example` with the live values. Keep `SUPABASE_SECRET_KEY`, `SMTP_PASS` and `CRON_SECRET` secret. The daily alerts job (`netlify/functions/daily-alerts.mts`) runs at 6 am Perth time once the site is deployed.
 5. **Domain.** Point the chosen subdomain (for example portal.thriveinjurymanagement.com.au) at the Netlify site.
 6. **First admin.** Run `node scripts/create-admin.mjs <email> "<name>"` with the live environment variables. Cam then follows the emailed link.
 7. **Employers.** Add each employer in the admin side and invite their contact.
@@ -74,5 +74,10 @@ Before real client data goes in: privacy policy and collection notice, consent w
 - Sign-in with password plus authenticator code, invites, password reset, idle sign-out.
 - Employer portal: case list, case pages (stage, coming up, capacity, return to work chart, suitable duties, meetings, documents, history), actions list, account page.
 - Thrive admin: dashboard, all cases with filters, open a case, update stage and details, certificates, return to work weeks, duties, meetings, documents with sharing, history, hours log and private notes, employers and their people.
+- Email alerts: a 6 am digest (certificates ending, meetings tomorrow, actions waiting, program reviews, the 12-month obligation ending; Thrive also gets expired certificates and programs needed) plus instant emails for messages, issued programs and shared letters. Each alert is sent once. Emails carry the case number and worker initials only, never health details. Employers can turn their alerts off on their account page.
+- Return to work programs: drafted from the latest certificate, the planned weeks and duties; versioned; issued to the employer to sign; worker consultation, agreement and copies recorded; printable page set out for WorkCover WA's IM1 form.
+- Messages on each case between the employer and Thrive, plus a Thrive contact log for emails and calls (Thrive only unless shared).
+- WA compliance dates on each case: 12-month employment obligation, 28-day dismissal notice, program required or needing amendment, copies, review and certificate dates.
+- Letter templates with placeholders filled from the case; letters can be shared with the employer.
 
-Not yet: messages and email alerts, Thrive's response-time standard (placeholders shown), real e-signatures ("Mark as signed" records the employer's confirmation), injured worker access, the real logo.
+Not yet: forwarding emails into a case automatically (needs an inbound email service), Thrive's response-time standard (placeholders shown), real e-signatures ("Mark as signed" records the employer's confirmation), injured worker access, the real logo.

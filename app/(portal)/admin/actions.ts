@@ -6,6 +6,10 @@ import { redirect } from "next/navigation";
 import type { ActionResult } from "@/components/ActionForm";
 import { getProfile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyCase, runDailyAlerts } from "@/lib/alerts";
+import { latestCert } from "@/lib/compliance";
+import { fillTemplate, letterContext } from "@/lib/letters";
+import { loadCase } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -75,6 +79,10 @@ export async function updateCase(_: ActionResult, f: FormData): Promise<ActionRe
       hours_per_day_full: num(f, "hours_per_day_full") ?? 7.6,
       days_lost: num(f, "days_lost") ?? 0,
       next_step: optStr(f, "next_step"),
+      incapacity_start_date: optStr(f, "incapacity_start_date"),
+      claim_received_date: optStr(f, "claim_received_date"),
+      treating_doctor: optStr(f, "treating_doctor"),
+      dismissal_notice_given_on: optStr(f, "dismissal_notice_given_on"),
       closed_at: stage === 6 ? new Date().toISOString() : null,
     })
     .eq("id", id);
@@ -103,6 +111,7 @@ export async function addCertificate(_: ActionResult, f: FormData): Promise<Acti
   const { error } = await supabase.from("capacity_certificates").insert({
     ...keys,
     capacity: str(f, "capacity"),
+    capacity_kind: ["unfit", "partial", "fit"].includes(str(f, "capacity_kind")) ? str(f, "capacity_kind") : "partial",
     restrictions: optStr(f, "restrictions"),
     valid_from: optStr(f, "valid_from"),
     valid_to: optStr(f, "valid_to"),
@@ -155,6 +164,8 @@ export async function addMeeting(_: ActionResult, f: FormData): Promise<ActionRe
     location: optStr(f, "location"),
     state: bool(f, "confirmed") ? "confirmed" : "pending",
   });
+  if (!error && !bool(f, "confirmed"))
+    await notifyCase(keys.case_id, "employer", (who) => `Thrive has booked a meeting for ${who} and needs you to confirm it.`, "meetings");
   return done("Meeting added. The employer can confirm it from their Actions page.", error);
 }
 
@@ -225,6 +236,8 @@ export async function recordDocument(input: {
     employer_action: input.employer_action || null,
     uploaded_by: me?.id,
   });
+  if (!error && input.shared && input.employer_action)
+    await notifyCase(keys.case_id, "employer", (who) => `Thrive has shared a document for ${who} that needs you to ${input.employer_action} it.`, "documents");
   return done(input.shared ? "Uploaded and shared with the employer." : "Uploaded. Only Thrive can see it.", error);
 }
 
@@ -329,4 +342,230 @@ export async function removePerson(_: ActionResult, f: FormData): Promise<Action
   if (delError || !deleted?.length) return done("", delError ?? { message: "profile not deleted" });
   await createAdminClient().auth.admin.deleteUser(id);
   return done("Access removed.", null);
+}
+
+// ---- Return to work programs ---------------------------------------------------
+
+export async function createProgram(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const supabase = await createClient();
+  const caseId = str(f, "case_id");
+  const data = await loadCase(str(f, "ref"), true);
+  if (!data || data.c.id !== caseId) return { error: "Case not found." };
+  const cert = latestCert(data.certs);
+  if (!cert) return { error: "Add the certificate of capacity first. The program has to match it." };
+  const version = (data.programs[0]?.version ?? 0) + 1;
+  const prev = data.programs[0];
+  const planned = data.weeks.filter((w) => w.actual_hours_per_day == null);
+  const { error } = await supabase.from("rtw_programs").insert({
+    case_id: caseId,
+    employer_id: data.c.employer_id,
+    version,
+    certificate_id: cert.id,
+    cert_capacity: cert.capacity,
+    cert_restrictions: cert.restrictions,
+    cert_valid_from: cert.valid_from,
+    cert_valid_to: cert.valid_to,
+    treating_doctor: data.c.treating_doctor,
+    goal: data.c.rtw_goal ?? prev?.goal,
+    start_date: cert.valid_from,
+    review_date: cert.valid_to,
+    schedule: (planned.length ? planned : data.weeks.slice(-1)).slice(0, 8).map((w) => ({ week_no: w.week_no, hours_per_day: Number(w.planned_hours_per_day), days_per_week: 5 })),
+    duties: data.duties.map((d) => ({ description: d.description, allowed: d.allowed })),
+    supervisor_name: prev?.supervisor_name,
+    supervisor_contact: prev?.supervisor_contact,
+    created_by: (await getProfile())?.id,
+  });
+  return done(`Draft program version ${version} created from the certificate dated ${cert.valid_from ?? "(no date)"}. Check it, then issue it.`, error);
+}
+
+const lines = (v: string) => v.split("\n").map((l) => l.trim().replace(/^[-•]\s*/, "")).filter(Boolean);
+
+export async function saveProgram(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const schedule = [];
+  for (let i = 0; i < 8; i++) {
+    const wk = num(f, `wk_${i}`), h = num(f, `h_${i}`), d = num(f, `d_${i}`);
+    if (wk && h != null) schedule.push({ week_no: wk, hours_per_day: h, days_per_week: d ?? 5 });
+  }
+  const duties = [
+    ...lines(str(f, "duties_ok")).map((description) => ({ description, allowed: true })),
+    ...lines(str(f, "duties_no")).map((description) => ({ description, allowed: false })),
+  ];
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("rtw_programs")
+    .update({
+      goal: optStr(f, "goal"),
+      start_date: optStr(f, "start_date"),
+      review_date: optStr(f, "review_date"),
+      treating_doctor: optStr(f, "treating_doctor"),
+      supervisor_name: optStr(f, "supervisor_name"),
+      supervisor_contact: optStr(f, "supervisor_contact"),
+      schedule,
+      duties,
+    })
+    .eq("id", str(f, "id"))
+    .eq("status", "draft");
+  return done("Draft saved.", error);
+}
+
+export async function issueProgram(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const supabase = await createClient();
+  const id = str(f, "id");
+  const { data: p } = await supabase.from("rtw_programs").select("id, case_id, employer_id, version, status").eq("id", id).single();
+  if (!p || p.status !== "draft") return { error: "Only a draft can be issued." };
+  await supabase.from("rtw_programs").update({ status: "superseded" }).eq("case_id", p.case_id).in("status", ["issued", "agreed"]);
+  const { error } = await supabase.from("rtw_programs").update({ status: "issued", issued_at: new Date().toISOString() }).eq("id", id);
+  if (!error) {
+    await supabase.from("case_events").insert({ case_id: p.case_id, employer_id: p.employer_id, body: `Return to work program version ${p.version} issued.`, is_key: true });
+    await notifyCase(p.case_id, "employer", (who) => `The return to work program for ${who} is ready for you to review and sign.`, "program");
+  }
+  return done("Program issued. The employer can now see and sign it.", error);
+}
+
+export async function recordProgramAgreement(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const supabase = await createClient();
+  const agreed = optStr(f, "worker_agreed_on");
+  const { error } = await supabase
+    .from("rtw_programs")
+    .update({
+      worker_consulted_on: optStr(f, "worker_consulted_on"),
+      worker_agreed_on: agreed,
+      worker_concerns: optStr(f, "worker_concerns"),
+      copy_to_worker_on: optStr(f, "copy_to_worker_on"),
+      copy_to_doctor_on: optStr(f, "copy_to_doctor_on"),
+      ...(agreed ? { status: "agreed" } : {}),
+    })
+    .eq("id", str(f, "id"))
+    .in("status", ["issued", "agreed"]);
+  return done("Program record updated.", error);
+}
+
+export async function deleteDraftProgram(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("rtw_programs").delete().eq("id", str(f, "id")).eq("status", "draft");
+  return done("Draft deleted.", error);
+}
+
+// ---- Messages and logged emails -------------------------------------------------
+
+export async function sendThriveMessage(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const body = str(f, "body");
+  if (!body) return { error: "Write the message first." };
+  const supabase = await createClient();
+  const caseId = str(f, "case_id");
+  const { error } = await supabase.rpc("post_case_message", { p_case: caseId, p_body: body });
+  if (!error) await notifyCase(caseId, "employer", (who) => `You have a new message from Thrive about ${who}.`, "messages");
+  return done("Message sent. The employer has been emailed.", error);
+}
+
+export async function logContact(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const body = str(f, "body");
+  const kind = str(f, "kind") === "phone" ? "phone" : "email";
+  if (!body) return { error: "Add the email text or call notes." };
+  const supabase = await createClient();
+  const keys = await caseKeys(supabase, str(f, "case_id"));
+  const date = str(f, "date"), time = str(f, "time") || "12:00";
+  const { error } = await supabase.from("case_messages").insert({
+    ...keys,
+    kind,
+    sender_name: str(f, "email_from") || (str(f, "direction") === "out" ? "Thrive" : "Unknown"),
+    from_thrive: str(f, "direction") === "out",
+    body,
+    direction: str(f, "direction") === "out" ? "out" : "in",
+    email_from: optStr(f, "email_from"),
+    email_to: optStr(f, "email_to"),
+    subject: optStr(f, "subject"),
+    occurred_at: date ? `${date}T${time}:00+08:00` : new Date().toISOString(),
+    visible_to_employer: bool(f, "visible"),
+  });
+  return done(kind === "phone" ? "Call logged." : "Email logged.", error);
+}
+
+export async function setMessageVisible(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const supabase = await createClient();
+  const visible = str(f, "visible") === "true";
+  const { error } = await supabase.from("case_messages").update({ visible_to_employer: visible }).eq("id", str(f, "id")).neq("kind", "message");
+  return done(visible ? "Now visible to the employer." : "Now Thrive only.", error);
+}
+
+export async function deleteLoggedContact(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("case_messages").delete().eq("id", str(f, "id")).neq("kind", "message");
+  return done("Removed.", error);
+}
+
+// ---- Letters and templates ---------------------------------------------------------
+
+export async function createLetter(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const supabase = await createClient();
+  const [{ data: t }, data] = await Promise.all([
+    supabase.from("letter_templates").select("*").eq("id", str(f, "template_id")).single(),
+    loadCase(str(f, "ref"), true),
+  ]);
+  if (!t || !data) return { error: "Choose a template." };
+  const { data: contact } = await supabase
+    .from("profiles")
+    .select("full_name")
+    .eq("employer_id", data.c.employer_id)
+    .eq("role", "employer_admin")
+    .order("created_at")
+    .limit(1)
+    .maybeSingle();
+  const { data: letter, error } = await supabase
+    .from("letters")
+    .insert({
+      case_id: data.c.id,
+      employer_id: data.c.employer_id,
+      template_id: t.id,
+      title: `${t.name}: ${data.c.workers.full_name}`,
+      body: fillTemplate(t.body, letterContext(data, contact?.full_name)),
+      created_by: (await getProfile())?.id,
+    })
+    .select("id")
+    .single();
+  if (error) return done("", error);
+  redirect(`/letters/${letter.id}?edit=1`);
+}
+
+export async function saveLetter(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const supabase = await createClient();
+  const id = str(f, "id");
+  const shared = bool(f, "shared");
+  const { data: before } = await supabase.from("letters").select("case_id, shared_with_employer").eq("id", id).single();
+  const { error } = await supabase.from("letters").update({ title: str(f, "title"), body: String(f.get("body") ?? ""), shared_with_employer: shared }).eq("id", id);
+  if (!error && before && shared && !before.shared_with_employer)
+    await notifyCase(before.case_id, "employer", (who) => `Thrive has shared a letter about ${who} with you.`, "documents");
+  return done(shared ? "Letter saved and shared with the employer." : "Letter saved. Only Thrive can see it.", error);
+}
+
+export async function deleteLetter(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: l } = await supabase.from("letters").select("cases(ref)").eq("id", str(f, "id")).single();
+  const { error } = await supabase.from("letters").delete().eq("id", str(f, "id"));
+  if (error || !l) return done("", error ?? { message: "letter not found" });
+  revalidatePath("/", "layout");
+  redirect(`/admin/cases/${(l.cases as unknown as { ref: string }).ref}?tab=documents`);
+}
+
+export async function saveTemplate(_: ActionResult, f: FormData): Promise<ActionResult> {
+  if (!str(f, "name") || !str(f, "body")) return { error: "Add a name and the letter text." };
+  const supabase = await createClient();
+  const row = { name: str(f, "name"), description: optStr(f, "description"), body: String(f.get("body")) };
+  const id = str(f, "id");
+  const { error } = id ? await supabase.from("letter_templates").update(row).eq("id", id) : await supabase.from("letter_templates").insert(row);
+  return done("Template saved.", error);
+}
+
+export async function deleteTemplate(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("letter_templates").delete().eq("id", str(f, "id"));
+  return done("Template deleted.", error);
+}
+
+// ---- Alerts ------------------------------------------------------------------------
+
+export async function sendAlertsNow(): Promise<ActionResult> {
+  if (!(await assertThrive())) return { error: "Only Thrive can do this." };
+  const r = await runDailyAlerts();
+  return { ok: r.emails ? `Sent ${r.emails} email${r.emails === 1 ? "" : "s"}.` : "Nothing new to send. Each alert is only sent once." };
 }

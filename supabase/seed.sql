@@ -111,3 +111,23 @@ insert into public.time_entries (case_id, employer_id, worked_on, hours, activit
 insert into public.case_notes (case_id, employer_id, body) values
   ('40000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'Supervisor (Chris) supportive. Jordan keen to progress faster than plan; keep to GP advice.'),
   ('40000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000002', '59 days off work. Flag as at risk of stalling. Push for light duties in QA.');
+
+-- Stage 2 sample data
+update public.capacity_certificates set capacity_kind = case
+  when capacity ilike 'unfit%' then 'unfit' when capacity ilike 'fit%' then 'fit' else 'partial' end;
+update public.cases set incapacity_start_date = injury_date, claim_received_date = injury_date + 2, treating_doctor = 'Dr A. Example, Example Medical Centre';
+
+insert into public.rtw_programs (case_id, employer_id, version, status, certificate_id, cert_capacity, cert_restrictions, cert_valid_from, cert_valid_to,
+  treating_doctor, goal, start_date, review_date, schedule, duties, supervisor_name, supervisor_contact, worker_consulted_on, worker_agreed_on, copy_to_worker_on, issued_at)
+select c.id, c.employer_id, 1, 'agreed', cc.id, cc.capacity, cc.restrictions, cc.valid_from, cc.valid_to,
+  c.treating_doctor, c.rtw_goal, '2026-11-24', '2026-12-12',
+  '[{"week_no":3,"hours_per_day":5,"days_per_week":5},{"week_no":4,"hours_per_day":5,"days_per_week":5},{"week_no":5,"hours_per_day":6,"days_per_week":5}]',
+  '[{"description":"Scanning and stock checks","allowed":true},{"description":"Packing light orders at bench height","allowed":true},{"description":"Lifting over 10 kg","allowed":false}]',
+  'Chris Lee', '0400 000 000', '2026-11-21', '2026-11-24', '2026-11-24', now()
+from public.cases c join public.capacity_certificates cc on cc.case_id = c.id where c.ref = 'TH-1042';
+
+insert into public.case_messages (case_id, employer_id, kind, sender_id, sender_name, from_thrive, body, occurred_at, visible_to_employer) values
+  ('40000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'message', '10000000-0000-0000-0000-000000000001', 'Cam Fry', true, 'Hi Alex, Jordan moved to 5 hours a day this week and the supervisor feedback is positive.', '2026-11-21 09:10+08', true),
+  ('40000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'message', '10000000-0000-0000-0000-000000000002', 'Alex Morgan', false, 'Thanks Cam. Can we book the case conference for the 11th?', '2026-11-21 11:32+08', true);
+insert into public.case_messages (case_id, employer_id, kind, sender_name, from_thrive, body, direction, email_from, email_to, subject, occurred_at, visible_to_employer) values
+  ('40000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'email', 'Insurer case manager', false, 'Liability accepted. Weekly payments are being processed.', 'in', 'casemanager@insurer.example', 'cam@thrive.example', 'Claim WC-26-118204 accepted', '2026-10-03 14:00+08', false);

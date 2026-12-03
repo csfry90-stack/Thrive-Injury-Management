@@ -41,7 +41,7 @@ export default async function ActionsPage() {
                       <SubmitButton>Confirm</SubmitButton>
                     </ActionForm>
                   ) : null}
-                  <Link className="btn" href={`/cases/${k.ref}?tab=${x.kind === "meeting" ? "meetings" : "documents"}`}>
+                  <Link className="btn" href={`/cases/${k.ref}?tab=${x.kind === "meeting" ? "meetings" : x.kind === "program" ? "program" : "documents"}`}>
                     Open
                   </Link>
                 </div>
