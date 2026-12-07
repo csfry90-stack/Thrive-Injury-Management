@@ -1,10 +1,10 @@
 // Builds the Supabase sign-in email templates from the shared layout.
-// Run: node scripts/build-email-templates.ts [logo-url]
+// Run: node scripts/build-email-templates.ts [logo-url]  (default: the portal's own logo PNG)
 // Then paste each file into Supabase > Authentication > Emails.
 import { writeFileSync } from "node:fs";
 import { button, h1, layout, p } from "../lib/email-layout.ts";
 
-const logo = process.argv[2];
+const logo = process.argv[2] || "{{ .SiteURL }}/brand/thrive-logo-800.png";
 const link = (type: string) => `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=${type}&next=/set-password`;
 
 const invite = layout({
@@ -32,4 +32,4 @@ const recovery = layout({
 
 writeFileSync(new URL("../supabase/templates/invite.html", import.meta.url), invite);
 writeFileSync(new URL("../supabase/templates/recovery.html", import.meta.url), recovery);
-console.log("Wrote supabase/templates/invite.html and recovery.html" + (logo ? ` with logo ${logo}` : " with the text wordmark"));
+console.log("Wrote supabase/templates/invite.html and recovery.html" + ` with logo ${logo}`);

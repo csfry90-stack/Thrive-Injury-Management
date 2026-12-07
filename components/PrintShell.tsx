@@ -13,7 +13,7 @@ export function PrintShell({ back, children, toolbar }: { back: string; children
       </div>
       <article className="paper">
         <header className="paper-head">
-          <Brand />
+          <Brand tagline print />
         </header>
         {children}
       </article>
