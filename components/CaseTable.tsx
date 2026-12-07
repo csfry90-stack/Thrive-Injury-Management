@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { STAGES, hoursADay, stagePill } from "@/lib/format";
+import { CASE_TYPES } from "@/lib/membership";
 import type { CaseWithWorker } from "@/lib/types";
 
 export function CaseTable({
@@ -44,6 +45,7 @@ export function CaseTable({
               <td>{showEmployer ? k.employers?.name : k.injury}</td>
               <td>
                 <span className={`pill ${stagePill(k.stage)}`}>{STAGES[k.stage]}</span>
+                {k.case_type !== "claim" ? <div className="muted" style={{ fontSize: ".75rem", marginTop: 2 }}>{CASE_TYPES[k.case_type].short}</div> : null}
               </td>
               <td className="num">{hoursADay(k)}</td>
               <td className="num">{k.days_lost}</td>

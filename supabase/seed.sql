@@ -19,9 +19,9 @@ insert into auth.identities (id, user_id, provider_id, identity_data, provider, 
 select gen_random_uuid(), id, id::text, jsonb_build_object('sub', id::text, 'email', email), 'email', now(), now(), now()
 from auth.users where email like '%.example';
 
-insert into public.employers (id, name, abn, industry, tier, start_date) values
-  ('20000000-0000-0000-0000-000000000001', 'Coastal Logistics', '00 000 000 001', 'Transport and warehousing', 'Professional', '2026-07-01'),
-  ('20000000-0000-0000-0000-000000000002', 'Ironbark Fabrication', '00 000 000 002', 'Metal fabrication', 'Essential', '2026-09-01');
+insert into public.employers (id, name, abn, industry, membership, included_hours, membership_since, start_date) values
+  ('20000000-0000-0000-0000-000000000001', 'Coastal Logistics', '00 000 000 001', 'Transport and warehousing', 'staff_31_75', 4, '2026-07-01', '2026-07-01'),
+  ('20000000-0000-0000-0000-000000000002', 'Ironbark Fabrication', '00 000 000 002', 'Metal fabrication', 'up_to_30', 2, '2026-09-01', '2026-09-01');
 
 insert into public.profiles (id, full_name, email, job_title, role, employer_id, can_update_rtw) values
   ('10000000-0000-0000-0000-000000000001', 'Cam Fry', 'cam@thrive.example', 'Injury Management Consultant', 'thrive_admin', null, false),
@@ -131,3 +131,13 @@ insert into public.case_messages (case_id, employer_id, kind, sender_id, sender_
   ('40000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'message', '10000000-0000-0000-0000-000000000002', 'Alex Morgan', false, 'Thanks Cam. Can we book the case conference for the 11th?', '2026-11-21 11:32+08', true);
 insert into public.case_messages (case_id, employer_id, kind, sender_name, from_thrive, body, direction, email_from, email_to, subject, occurred_at, visible_to_employer) values
   ('40000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'email', 'Insurer case manager', false, 'Liability accepted. Weekly payments are being processed.', 'in', 'casemanager@insurer.example', 'cam@thrive.example', 'Claim WC-26-118204 accepted', '2026-10-03 14:00+08', false);
+
+-- Membership sample data: one early intervention case (no claim), claim hours
+-- covered by the claim fee, and membership hours with no case.
+update public.cases set case_type = 'early_intervention', stage = 3, claim_number = null, insurer = null,
+  next_step = 'Physio review Friday', rtw_goal = 'Full dispatch duties within two weeks, no claim needed.'
+  where ref = 'TH-1063';
+update public.time_entries t set basis = 'claim' from public.cases c where c.id = t.case_id and c.case_type = 'claim';
+insert into public.time_entries (case_id, employer_id, worked_on, hours, activity, basis) values
+  (null, '20000000-0000-0000-0000-000000000001', '2026-11-12', 1.5, 'Toolbox talk: manual handling, Kewdale', 'membership'),
+  (null, '20000000-0000-0000-0000-000000000001', '2026-12-02', 1, 'Advice: suitable duties register update', 'membership');

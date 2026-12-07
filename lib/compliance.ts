@@ -34,13 +34,14 @@ export const currentProgram = <T extends Program>(programs: T[]) =>
   [...programs].filter((p) => p.status === "issued" || p.status === "agreed").sort((a, b) => b.version - a.version)[0];
 
 export function complianceFor(
-  c: { stage: number; injury_date: string | null; incapacity_start_date: string | null; dismissal_notice_given_on: string | null },
+  c: { stage: number; case_type?: string; injury_date: string | null; incapacity_start_date: string | null; dismissal_notice_given_on: string | null },
   certs: Cert[],
   programs: Program[],
   today = todayPerth(),
 ): ComplianceItem[] {
   const items: ComplianceItem[] = [];
-  if (c.stage === 6) return items;
+  // WA workers compensation dates only apply to lodged claims.
+  if (c.stage === 6 || (c.case_type && c.case_type !== "claim")) return items;
 
   // 12-month employment obligation period.
   const start = c.incapacity_start_date ?? c.injury_date;

@@ -17,7 +17,7 @@ export default async function AllCases({ searchParams }: { searchParams: Promise
     supabase.from("time_entries").select("case_id, hours").gte("worked_on", monthStartPerth()),
   ]);
   const hrs = new Map<string, number>();
-  for (const t of time.data ?? []) hrs.set(t.case_id, (hrs.get(t.case_id) ?? 0) + Number(t.hours));
+  for (const t of time.data ?? []) if (t.case_id) hrs.set(t.case_id, (hrs.get(t.case_id) ?? 0) + Number(t.hours));
   const rows = show === "closed" ? cases.filter((k) => k.stage === 6) : show === "all" ? cases : cases.filter((k) => k.stage < 6);
   return (
     <>

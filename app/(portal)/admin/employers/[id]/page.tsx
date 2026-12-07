@@ -3,8 +3,12 @@ import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { requireThrive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import type { Employer, Profile } from "@/lib/types";
-import { invitePerson, removePerson, resendInvite, updateEmployer } from "../../actions";
+import type { Employer, Profile, TimeEntry } from "@/lib/types";
+import { deleteRow, invitePerson, logHours, removePerson, resendInvite, updateEmployer } from "../../actions";
+import { MembershipFields } from "@/components/MembershipFields";
+import { MembershipPanel, loadMembershipHours } from "@/components/MembershipPanel";
+import { fmtHours } from "@/lib/membership";
+import { fmtDate, todayPerth } from "@/lib/format";
 
 export const metadata = { title: "Employer" };
 
@@ -12,12 +16,14 @@ export default async function EmployerDetail({ params }: { params: Promise<{ id:
   await requireThrive();
   const { id } = await params;
   const supabase = await createClient();
-  const [{ data: e }, { data: people }] = await Promise.all([
+  const [{ data: e }, { data: people }, { data: entries }] = await Promise.all([
     supabase.from("employers").select("*").eq("id", id).maybeSingle(),
     supabase.from("profiles").select("*").eq("employer_id", id).order("full_name"),
+    supabase.from("time_entries").select("*").eq("employer_id", id).is("case_id", null).order("worked_on", { ascending: false }).limit(20),
   ]);
   if (!e) notFound();
   const emp = e as Employer;
+  const months = await loadMembershipHours(emp, 3);
   return (
     <>
       <div className="head">
@@ -31,6 +37,43 @@ export default async function EmployerDetail({ params }: { params: Promise<{ id:
           <Link className="btn primary" href={`/admin/cases/new?employer=${emp.id}`}>New case</Link>
         </div>
       </div>
+      <MembershipPanel employer={emp} months={months} audience="thrive" />
+      <section className="panel">
+        <h2>Membership time not tied to a case</h2>
+        <p className="fine muted" style={{ marginTop: 0 }}>
+          Prevention work, advice, training and site visits. Comes out of {emp.name}'s membership hours. Only Thrive sees these entries; the employer sees monthly totals.
+        </p>
+        {(entries as TimeEntry[] | null)?.length ? (
+          <table className="tbl compact" style={{ marginBottom: 12 }}>
+            <thead><tr><th>Date</th><th>Hours</th><th>What</th><th></th></tr></thead>
+            <tbody>
+              {(entries as TimeEntry[]).map((t) => (
+                <tr key={t.id}>
+                  <td>{fmtDate(t.worked_on)}</td>
+                  <td>{fmtHours(Number(t.hours))}</td>
+                  <td>{t.activity}</td>
+                  <td>
+                    <ActionForm action={deleteRow}>
+                      <input type="hidden" name="table" value="time_entries" />
+                      <input type="hidden" name="id" value={t.id} />
+                      <SubmitButton className="btn link">Remove</SubmitButton>
+                    </ActionForm>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        <ActionForm action={logHours} className="stack">
+          <input type="hidden" name="employer_id" value={emp.id} />
+          <div className="form-grid">
+            <div className="field"><label htmlFor="mh">Hours</label><input id="mh" name="hours" type="number" min="0.1" max="24" step="0.1" required /></div>
+            <div className="field"><label htmlFor="mw">Date</label><input id="mw" name="worked_on" type="date" defaultValue={todayPerth()} /></div>
+            <div className="field wide"><label htmlFor="ma">What you did</label><input id="ma" name="activity" required placeholder="e.g. Manual handling toolbox talk, warehouse" /></div>
+          </div>
+          <div className="form-actions"><SubmitButton>Log membership time</SubmitButton></div>
+        </ActionForm>
+      </section>
       <section className="panel">
         <h2>People with access</h2>
         {(people as Profile[] | null)?.length ? (
@@ -87,13 +130,8 @@ export default async function EmployerDetail({ params }: { params: Promise<{ id:
             <div className="field"><label htmlFor="en">Name</label><input id="en" name="name" defaultValue={emp.name} required /></div>
             <div className="field"><label htmlFor="ea">ABN</label><input id="ea" name="abn" defaultValue={emp.abn ?? ""} /></div>
             <div className="field"><label htmlFor="ei">Industry</label><input id="ei" name="industry" defaultValue={emp.industry ?? ""} /></div>
-            <div className="field">
-              <label htmlFor="et">Service tier</label>
-              <select id="et" name="tier" defaultValue={emp.tier}>
-                <option>Essential</option><option>Professional</option><option>Complete</option>
-              </select>
-            </div>
-            <div className="field"><label htmlFor="es">Start date</label><input id="es" name="start_date" type="date" defaultValue={emp.start_date ?? ""} /></div>
+            <MembershipFields e={emp} />
+            <div className="field"><label htmlFor="es">Client since</label><input id="es" name="start_date" type="date" defaultValue={emp.start_date ?? ""} /></div>
             <div className="field"><label htmlFor="ec">Thrive case coordinator</label><input id="ec" name="coordinator_name" defaultValue={emp.coordinator_name} /></div>
           </div>
           <div className="form-actions"><SubmitButton>Save details</SubmitButton></div>

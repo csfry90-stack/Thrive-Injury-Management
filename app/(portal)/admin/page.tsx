@@ -37,13 +37,14 @@ export default async function Dashboard() {
     );
   const active = cases.filter((k) => k.stage < 6);
   const hrsBy = new Map<string, number>();
-  for (const t of time.data ?? []) hrsBy.set(t.case_id, (hrsBy.get(t.case_id) ?? 0) + Number(t.hours));
-  const totalHrs = [...hrsBy.values()].reduce((a, b) => a + b, 0);
+  for (const t of time.data ?? []) if (t.case_id) hrsBy.set(t.case_id, (hrsBy.get(t.case_id) ?? 0) + Number(t.hours));
+  const employerLevelHrs = (time.data ?? []).filter((t) => !t.case_id).reduce((a, t) => a + Number(t.hours), 0);
+  const totalHrs = [...hrsBy.values()].reduce((a, b) => a + b, 0) + employerLevelHrs;
   const waiting = (pendingMeetings.count ?? 0) + (pendingDocs.count ?? 0);
 
   const atRisk = active.filter((k) => k.days_lost >= 28 && isOffWork(k));
-  const fresh = active.filter((k) => k.stage <= 1);
-  const lowHours = active.filter((k) => k.stage > 1 && (hrsBy.get(k.id) ?? 0) < 5);
+  const fresh = active.filter((k) => k.stage === 0 || (k.case_type === "claim" && k.stage === 1));
+  const lowHours = active.filter((k) => k.case_type === "claim" && k.stage > 1 && (hrsBy.get(k.id) ?? 0) < 5);
 
   return (
     <>
@@ -87,7 +88,7 @@ export default async function Dashboard() {
             {fresh.map((k) => (
               <Link key={"n" + k.id} className="row" href={`/admin/cases/${k.ref}`} style={{ textDecoration: "none" }}>
                 <span className="pill p-info">New</span>
-                <div className="grow"><b>{k.workers.full_name}: claim not yet accepted</b><small>{k.employers?.name} · {k.next_step ?? ""}</small></div>
+                <div className="grow"><b>{k.workers.full_name}: {k.case_type === "claim" ? "claim not yet accepted" : "new case"}</b><small>{k.employers?.name} · {k.next_step ?? ""}</small></div>
               </Link>
             ))}
             {lowHours.map((k) => (

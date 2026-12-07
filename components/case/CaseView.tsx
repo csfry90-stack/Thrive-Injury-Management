@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { RtwChart } from "@/components/RtwChart";
 import { StageTrack } from "@/components/StageTrack";
+import { CASE_TYPES } from "@/lib/membership";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { STAGES, dayParts, fmtDate, fmtTime, hoursADay, stagePill } from "@/lib/format";
 import type { LoadedCase } from "@/lib/data";
@@ -80,7 +81,10 @@ export function CaseView({ data, tab, isAdmin, templates = [] }: { data: LoadedC
             <span>Injured {fmtDate(c.injury_date)}</span>
           </div>
         </div>
-        <span className={`pill ${stagePill(c.stage)}`}>{STAGES[c.stage]}</span>
+        <div className="form-actions" style={{ flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
+          <span className={`pill ${stagePill(c.stage)}`}>{STAGES[c.stage]}</span>
+          <span className="pill p-mute">{CASE_TYPES[c.case_type].short}</span>
+        </div>
       </div>
 
       <div className="subtabs" role="tablist">
@@ -94,8 +98,8 @@ export function CaseView({ data, tab, isAdmin, templates = [] }: { data: LoadedC
       {tab === "overview" ? (
         <>
           <section className="panel">
-            <h2>Where the claim is up to</h2>
-            <StageTrack stage={c.stage} />
+            <h2>{c.case_type === "claim" ? "Where the claim is up to" : "Where the case is up to"}</h2>
+            <StageTrack stage={c.stage} caseType={c.case_type} />
           </section>
           <div className="grid2">
             <section className="panel">
@@ -129,8 +133,14 @@ export function CaseView({ data, tab, isAdmin, templates = [] }: { data: LoadedC
                 <dd>{[c.workers.job_title, c.workers.site].filter(Boolean).join(", ") || "Not set"}</dd>
                 <dt>Injured</dt>
                 <dd>{fmtDate(c.injury_date)}</dd>
-                <dt>Claim</dt>
-                <dd className="mono">{c.claim_number ?? "Not lodged"}</dd>
+                <dt>Type</dt>
+                <dd>{CASE_TYPES[c.case_type].label}</dd>
+                {c.case_type === "claim" ? (
+                  <>
+                    <dt>Claim</dt>
+                    <dd className="mono">{c.claim_number ?? "Not yet lodged"}</dd>
+                  </>
+                ) : null}
                 <dt>Capacity</dt>
                 <dd>
                   {cert ? (

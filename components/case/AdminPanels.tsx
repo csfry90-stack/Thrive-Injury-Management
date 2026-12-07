@@ -1,6 +1,8 @@
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { STAGES, fmtDate, monthStartPerth, todayPerth } from "@/lib/format";
 import type { LoadedCase } from "@/lib/data";
+import { CASE_TYPES, CASE_TYPE_ORDER, feeNote, fmtHours, isMember } from "@/lib/membership";
+import type { MembershipPlan } from "@/lib/types";
 import * as A from "@/app/(portal)/admin/actions";
 import { UploadForm } from "./UploadForm";
 
@@ -27,11 +29,23 @@ export function OverviewPanels({ data }: { data: LoadedCase }) {
           <div key={c.updated_at} className="stack">
           <div className="form-grid">
             <div className="field">
-              <label htmlFor="stage">Claim stage</label>
+              <label htmlFor="ctype">Type of case</label>
+              <select id="ctype" name="case_type" defaultValue={c.case_type}>
+                {CASE_TYPE_ORDER.map((t) => (
+                  <option key={t} value={t}>
+                    {CASE_TYPES[t].label}
+                  </option>
+                ))}
+              </select>
+              <span className="hint">Change to a claim if one is lodged.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="stage">Stage</label>
               <select id="stage" name="stage" defaultValue={c.stage}>
                 {STAGES.map((s, i) => (
                   <option key={s} value={i}>
                     {s}
+                    {i === 1 || i === 2 ? " (claims only)" : ""}
                   </option>
                 ))}
               </select>
@@ -67,6 +81,12 @@ export function OverviewPanels({ data }: { data: LoadedCase }) {
               <input id="ins" name="insurer" defaultValue={c.insurer ?? ""} />
             </div>
           </div>
+          <label className="check">
+            <input type="checkbox" name="complex" defaultChecked={c.complex} /> Complex claim (fee by agreement)
+          </label>
+          <p className="fine muted" style={{ margin: 0 }}>
+            Claim number, insurer, claim form and incapacity dates only matter for lodged claims. Leave them blank otherwise.
+          </p>
           <div className="form-grid">
             <div className="field">
               <label htmlFor="isd">First day of incapacity</label>
@@ -329,20 +349,32 @@ export function EventPanel({ caseId }: { caseId: string }) {
 export function ThrivePanels({ data }: { data: LoadedCase }) {
   const { c } = data;
   const month = monthStartPerth();
-  const thisMonth = data.time.filter((t) => t.worked_on >= month).reduce((a, t) => a + Number(t.hours), 0);
+  const mine = data.time.filter((t) => t.worked_on >= month);
+  const thisMonth = mine.reduce((a, t) => a + Number(t.hours), 0);
+  const fromMembership = mine.filter((t) => t.basis === "membership").reduce((a, t) => a + Number(t.hours), 0);
+  const member = isMember((c.employers?.membership ?? "none") as MembershipPlan);
   return (
     <div className="grid2">
       <section className="panel">
         <h2>Hours this month</h2>
-        <p style={{ margin: "0 0 10px" }}>
-          <b style={{ fontFamily: "var(--display)", fontSize: "1.6rem" }}>{thisMonth}</b> h{" "}
-          <span className="muted">against the 15 to 20 h a month estimate for an active claim</span>
+        <p style={{ margin: "0 0 6px" }}>
+          <b style={{ fontFamily: "var(--display)", fontSize: "1.6rem" }}>{fmtHours(thisMonth)}</b>{" "}
+          <span className="muted">
+            {fromMembership ? `${fmtHours(fromMembership)} from membership hours` : "none from membership hours"}
+          </span>
         </p>
-        <div style={{ height: 8, background: "var(--sunk)", borderRadius: 4, overflow: "hidden" }}>
-          <div style={{ height: "100%", width: `${Math.min(100, (thisMonth / 20) * 100)}%`, background: "var(--green)" }} />
-        </div>
+        <p className="fine muted" style={{ margin: 0 }}>
+          {feeNote(c.case_type, member, c.complex)}
+        </p>
         <ActionForm action={A.logHours} className="form-grid" style={{ marginTop: 16 }}>
           <CaseId id={c.id} />
+          <div className="field">
+            <label htmlFor="tb">Counts against</label>
+            <select id="tb" name="basis" defaultValue={c.case_type === "claim" ? "claim" : "membership"}>
+              <option value="membership">Membership hours</option>
+              <option value="claim">Claim fee</option>
+            </select>
+          </div>
           <div className="field">
             <label htmlFor="th">Hours</label>
             <input id="th" name="hours" type="number" step="0.25" min="0.25" max="24" required />
@@ -362,11 +394,11 @@ export function ThrivePanels({ data }: { data: LoadedCase }) {
             data.time.map((t) => (
               <div className="row" key={t.id}>
                 <span className="mono" style={{ minWidth: 52 }}>
-                  {Number(t.hours)} h
+                  {fmtHours(Number(t.hours))}
                 </span>
                 <div className="grow">
                   <b style={{ fontWeight: 500 }}>{t.activity}</b>
-                  <small>{fmtDate(t.worked_on)}</small>
+                  <small>{fmtDate(t.worked_on)} · {t.basis === "claim" ? "Claim fee" : "Membership hours"}</small>
                 </div>
                 <DeleteButton table="time_entries" id={t.id} />
               </div>
