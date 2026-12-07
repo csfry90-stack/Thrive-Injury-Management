@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       intro="See your injured workers' progress and what Thrive needs from you."
     >
       {reason === "timeout" ? <p className="alert ok">You were signed out after a period of inactivity. Sign in again to continue.</p> : null}
-      {reason === "link" ? <p className="alert err">That link has expired or was already used. Ask Thrive for a new invite, or reset your password.</p> : null}
+      {reason === "link" ? <p className="alert err">That link has expired or was already used. If it was an invite, ask Thrive to send it again. If you were resetting your password, use "Forgot password" below.</p> : null}
       <ActionForm action={signIn} className="stack" resetOnSuccess={false}>
         <div className="field">
           <label htmlFor="email">Work email</label>

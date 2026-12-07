@@ -231,6 +231,9 @@ try {
   await a.click("button:has-text('Send invite')");
   await a.waitForSelector("text=Invite sent");
   check(true, "Cam can add an employer and send an invite");
+  await a.locator(".row", { hasText: "Robin Example" }).locator("button:has-text('Resend invite')").click();
+  await a.waitForSelector("text=New invite sent to robin@harbour.example");
+  check(true, "Cam can resend an invite");
   await shot(a, "15-admin-employer");
   await ctx2.close();
 
@@ -277,7 +280,11 @@ try {
     check(!!link, "Invite email has a set-up link");
     const ctx4 = await browser.newContext();
     const p4 = await ctx4.newPage();
+    // A mail scanner opening the link first must not use it up.
+    const scan = await fetch(link);
+    check(scan.ok, "Opening the invite link without pressing Continue is harmless");
     await p4.goto(link);
+    await p4.click("button:has-text('Continue')");
     await p4.waitForURL(/set-password/);
     await p4.fill("#password", "NewPassword2026x");
     await p4.fill("#confirm", "NewPassword2026x");
