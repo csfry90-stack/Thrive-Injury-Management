@@ -32,10 +32,14 @@ export function dayParts(value: string) {
 
 export const hours = (n: number | null | undefined) => (n == null ? "0" : String(Number(n)));
 export const hoursADay = (c: { hours_per_day_now: number | null; hours_per_day_full: number }) =>
-  `${hours(c.hours_per_day_now)} of ${hours(c.hours_per_day_full)}`;
+  c.hours_per_day_now == null ? "Not recorded" : `${hours(c.hours_per_day_now)} of ${hours(c.hours_per_day_full)}`;
 export const isOffWork = (c: { hours_per_day_now: number | null; stage: number }) =>
-  c.stage < 6 && !Number(c.hours_per_day_now);
+  c.stage < 6 && c.hours_per_day_now != null && !Number(c.hours_per_day_now);
 
 // Today's date in Perth as yyyy-mm-dd.
 export const todayPerth = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
 export const monthStartPerth = () => todayPerth().slice(0, 8) + "01";
+
+// Lodged and accepted only apply to workers compensation claims.
+export const stagesFor = (caseType: string | null | undefined) =>
+  STAGES.map((label, i) => ({ i, label })).filter(({ i }) => caseType === "claim" || (i !== 1 && i !== 2));

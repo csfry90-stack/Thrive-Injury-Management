@@ -11,11 +11,30 @@ import { latestCert } from "@/lib/compliance";
 import { fillTemplate, letterContext } from "@/lib/letters";
 import { loadCase } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
+import { CASE_TYPE_ORDER, PLANS, PLAN_ORDER } from "@/lib/membership";
+import type { CaseType, HoursBasis, MembershipPlan } from "@/lib/types";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const optStr = (f: FormData, k: string) => str(f, k) || null;
 const num = (f: FormData, k: string) => (str(f, k) === "" ? null : Number(str(f, k)));
 const bool = (f: FormData, k: string) => f.get(k) === "on" || f.get(k) === "true";
+
+function caseTypeFrom(f: FormData): CaseType {
+  const t = str(f, "case_type");
+  return (CASE_TYPE_ORDER as string[]).includes(t) ? (t as CaseType) : "early_intervention";
+}
+
+function membershipFrom(f: FormData) {
+  const raw = str(f, "membership");
+  const plan: MembershipPlan = (PLAN_ORDER as string[]).includes(raw) ? (raw as MembershipPlan) : "none";
+  const typed = optStr(f, "included_hours");
+  const hours = typed != null && !Number.isNaN(Number(typed)) ? Math.min(200, Math.max(0, Number(typed))) : PLANS[plan].hours;
+  return {
+    membership: plan,
+    included_hours: plan === "none" ? 0 : hours,
+    membership_since: plan === "none" ? null : optStr(f, "membership_since"),
+  };
+}
 
 function done(ok: string, error?: { message: string } | null): ActionResult {
   if (error) {
@@ -56,6 +75,7 @@ export async function openCase(_: ActionResult, f: FormData): Promise<ActionResu
     p_injury_date: optStr(f, "injury_date"),
     p_claim_number: str(f, "claim_number"),
     p_insurer: str(f, "insurer"),
+    p_case_type: caseTypeFrom(f),
   });
   if (error) return done("", error);
   revalidatePath("/", "layout");
@@ -71,6 +91,8 @@ export async function updateCase(_: ActionResult, f: FormData): Promise<ActionRe
     .from("cases")
     .update({
       stage,
+      case_type: caseTypeFrom(f),
+      complex: bool(f, "complex"),
       injury: str(f, "injury"),
       injury_date: optStr(f, "injury_date"),
       claim_number: optStr(f, "claim_number"),
@@ -187,10 +209,16 @@ export async function logHours(_: ActionResult, f: FormData): Promise<ActionResu
   const h = num(f, "hours");
   if (!h || h <= 0 || !str(f, "activity")) return { error: "Add the hours and what you did." };
   const supabase = await createClient();
-  const keys = await caseKeys(supabase, str(f, "case_id"));
+  // Hours logged against a case, or employer-level membership time (prevention, advice).
+  const keys = str(f, "case_id")
+    ? await caseKeys(supabase, str(f, "case_id"))
+    : { case_id: null, employer_id: str(f, "employer_id") };
+  if (!keys.employer_id) return { error: "Choose the employer." };
+  const basis: HoursBasis = keys.case_id && str(f, "basis") === "claim" ? "claim" : "membership";
   const me = await getProfile();
   const { error } = await supabase.from("time_entries").insert({
     ...keys,
+    basis,
     hours: h,
     activity: str(f, "activity"),
     worked_on: optStr(f, "worked_on") ?? undefined,
@@ -268,7 +296,7 @@ export async function createEmployer(_: ActionResult, f: FormData): Promise<Acti
       name: str(f, "name"),
       abn: optStr(f, "abn"),
       industry: optStr(f, "industry"),
-      tier: str(f, "tier") || "Essential",
+      ...membershipFrom(f),
       start_date: optStr(f, "start_date"),
     })
     .select("id")
@@ -286,7 +314,7 @@ export async function updateEmployer(_: ActionResult, f: FormData): Promise<Acti
       name: str(f, "name"),
       abn: optStr(f, "abn"),
       industry: optStr(f, "industry"),
-      tier: str(f, "tier"),
+      ...membershipFrom(f),
       start_date: optStr(f, "start_date"),
       coordinator_name: str(f, "coordinator_name") || "Cam Fry",
     })

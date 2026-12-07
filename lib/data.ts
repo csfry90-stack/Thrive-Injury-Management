@@ -15,7 +15,7 @@ import type {
   TimeEntry,
 } from "./types";
 
-export const CASE_SELECT = "*, workers(id, full_name, job_title, site), employers(id, name, coordinator_name)";
+export const CASE_SELECT = "*, workers(id, full_name, job_title, site), employers(id, name, coordinator_name, membership)";
 
 export async function listCases(employerId?: string) {
   const supabase = await createClient();

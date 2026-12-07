@@ -59,14 +59,14 @@ try {
   check(true, "Employer lands on their cases after the code");
   const rows = await page.locator("tbody tr").count();
   check(rows === 3, `Coastal sees 3 cases (saw ${rows})`);
-  const body = await page.textContent("body");
+  const body = await page.innerText("body");
   check(!body.includes("Priya") && !body.includes("Ironbark"), "Coastal sees nothing from Ironbark");
   await shot(page, "03-employer-cases");
 
   await page.click("text=Jordan Ellis");
   await page.waitForURL(/TH-1042/);
   check((await page.textContent("h1")).includes("Jordan Ellis"), "Case page opens");
-  check(!(await page.textContent("body")).includes("Notes and hours"), "Employer has no notes and hours tab");
+  check(!(await page.innerText("body")).includes("Notes and hours"), "Employer has no notes and hours tab");
   await shot(page, "04-employer-case");
   await page.click("a[role=tab]:has-text('Return to work')");
   await page.waitForSelector(".weeks");
@@ -79,10 +79,10 @@ try {
   await page.waitForSelector("ol.tl");
 
   await page.goto(`${BASE}/cases/TH-1051`);
-  check((await page.textContent("body")).includes("Page not found"), "Ironbark's case is not found for Coastal");
+  check((await page.innerText("body")).includes("Page not found"), "Ironbark's case is not found for Coastal");
 
   await page.goto(`${BASE}/admin`);
-  check((await page.textContent("body")).includes("Page not found"), "Employer can't open the admin side");
+  check((await page.innerText("body")).includes("Page not found"), "Employer can't open the admin side");
 
   await page.goto(`${BASE}/actions`);
   const before = await page.locator(".row").count();
@@ -119,6 +119,8 @@ try {
   await page.click("button:has-text('Turn email alerts on')");
   await page.waitForSelector("button:has-text('Turn email alerts off')");
   check(true, "Employer can turn email alerts off and on");
+  const acct = await page.innerText("body");
+  check(acct.includes("Your membership") && acct.includes("Available this month") && acct.includes("The Thrive Response Standard"), "Employer sees their membership hours and the Response Standard");
   await shot(page, "07-employer-account");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/cases/TH-1042`);
@@ -189,7 +191,7 @@ try {
   check(true, "Cam can draft and issue a new program version");
   const printHref = await a.locator("a:has-text('Open the IM1 version to print')").getAttribute("href");
   await a.goto(`${BASE}${printHref}`);
-  const printed = await a.textContent("body");
+  const printed = await a.innerText("body");
   check(printed.includes("IM1") && printed.includes("Pre-injury duties, full time"), "Printable program is set out for IM1");
   await shot(a, "17-program-print");
 
@@ -220,6 +222,20 @@ try {
   await a.click("button:has-text('Open case')");
   await a.waitForURL(/\/admin\/cases\/TH-\d+/);
   check((await a.textContent("h1")).includes("Sam Example"), `New case opens (${a.url().split("/").pop()})`);
+  const eiText = await a.innerText("body");
+  check(eiText.includes("Early intervention") && !eiText.includes("WA compliance dates") && !(await a.textContent(".stages")).includes("Claim lodged"),
+    "A case that isn't a claim skips the claim stages and WA compliance dates");
+  await shot(a, "14b-admin-early-intervention");
+
+  await a.goto(`${BASE}/admin/employers`);
+  await a.click(".row:has-text('Coastal') >> text=Details and people");
+  await a.waitForSelector("text=Membership time not tied to a case");
+  await a.fill("#mh", "0.5");
+  await a.fill("#ma", "Phone advice on a manual handling question");
+  await a.click("button:has-text('Log membership time')");
+  await a.waitForSelector("td:has-text('Phone advice on a manual handling question')");
+  check((await a.innerText("body")).includes("Thrive Membership, 31 to 75 staff"), "Cam sees the membership and can log time not tied to a case");
+  await shot(a, "15a-admin-membership");
 
   await a.goto(`${BASE}/admin/employers`);
   await a.click("summary:has-text('Add an employer')");

@@ -1,5 +1,7 @@
 export type Role = "thrive_admin" | "employer_admin" | "employer_user";
-export type Tier = "Essential" | "Professional" | "Complete";
+export type MembershipPlan = "none" | "on_call" | "up_to_30" | "staff_31_75" | "staff_76_150" | "custom";
+export type CaseType = "early_intervention" | "non_work" | "claim";
+export type HoursBasis = "membership" | "claim";
 export type MeetingState = "pending" | "confirmed" | "change_requested";
 
 export type Profile = {
@@ -18,7 +20,9 @@ export type Employer = {
   name: string;
   abn: string | null;
   industry: string | null;
-  tier: Tier;
+  membership: MembershipPlan;
+  included_hours: number;
+  membership_since: string | null;
   start_date: string | null;
   coordinator_name: string;
 };
@@ -47,9 +51,11 @@ export type Case = {
   claim_received_date: string | null;
   treating_doctor: string | null;
   dismissal_notice_given_on: string | null;
+  case_type: CaseType;
+  complex: boolean;
 };
 
-export type CaseWithWorker = Case & { workers: Worker; employers?: Pick<Employer, "id" | "name" | "coordinator_name"> };
+export type CaseWithWorker = Case & { workers: Worker; employers?: Pick<Employer, "id" | "name" | "coordinator_name" | "membership"> };
 
 export type Certificate = {
   id: string;
@@ -75,7 +81,7 @@ export type DocumentRow = {
   uploaded_at: string;
 };
 export type CaseEvent = { id: string; occurred_on: string; body: string; is_key: boolean; visible_to_employer: boolean };
-export type TimeEntry = { id: string; worked_on: string; hours: number; activity: string };
+export type TimeEntry = { id: string; worked_on: string; hours: number; activity: string; basis: HoursBasis; case_id: string | null };
 export type Note = { id: string; body: string; created_at: string; profiles: { full_name: string } | null };
 
 export type ProgramWeek = { week_no: number; hours_per_day: number; days_per_week: number };

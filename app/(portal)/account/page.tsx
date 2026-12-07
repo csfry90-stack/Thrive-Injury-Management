@@ -4,16 +4,17 @@ import { setEmailAlerts } from "../employer-actions";
 import { requireEmployer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/lib/types";
+import { MembershipPanel, loadMembershipHours } from "@/components/MembershipPanel";
+import { RESPONSE_STANDARD, isMember } from "@/lib/membership";
 
 export const metadata = { title: "Your account" };
-
-const TIERS = ["Essential", "Professional", "Complete"] as const;
 
 export default async function AccountPage() {
   const { employer, profile } = await requireEmployer();
   const supabase = await createClient();
   const { data } = await supabase.from("profiles").select("*").eq("employer_id", employer.id).order("full_name");
   const people = (data ?? []) as Profile[];
+  const months = await loadMembershipHours(employer);
   return (
     <>
       <div className="head">
@@ -51,26 +52,21 @@ export default async function AccountPage() {
           <SubmitButton className="btn">{profile.email_alerts ? "Turn email alerts off" : "Turn email alerts on"}</SubmitButton>
         </ActionForm>
       </section>
+      <MembershipPanel employer={employer} months={months} audience="employer" />
       <section className="panel">
-        <h2>Your service</h2>
-        <p style={{ margin: "0 0 12px" }}>Monthly outsourced injury management</p>
-        <div className="tiers">
-          {TIERS.map((t) => (
-            <div key={t} className={`tier ${t === employer.tier ? "on" : ""}`}>
-              <b>{t}</b>
-              {t === employer.tier ? "Your current tier" : " "}
-            </div>
+        <h2>The Thrive Response Standard</h2>
+        <p style={{ marginTop: 0 }}>Our published response times. They're in the service agreement, and we report against them every month, including any month we miss.</p>
+        <div className="resp">
+          {RESPONSE_STANDARD.map(([time, what]) => (
+            <div key={what}><b>{time}</b>{what}</div>
           ))}
         </div>
-      </section>
-      <section className="panel">
-        <h2>Thrive response times</h2>
-        <div className="tiles">
-          <div className="tile"><span>New injury reported</span><b>To confirm</b></div>
-          <div className="tile"><span>Message to your coordinator</span><b>To confirm</b></div>
-          <div className="tile"><span>Updated return to work plan</span><b>To confirm</b></div>
-        </div>
-        <p className="guess" style={{ margin: "12px 0 0" }}>Placeholder: these will show Thrive's published response-time standard.</p>
+        <p className="fine muted" style={{ margin: "12px 0 0" }}>
+          {isMember(employer.membership)
+            ? "Your guarantee: if we miss a published response time in a month, that month's membership fee is credited 20%."
+            : "Members get a guarantee: if we miss a published response time in a month, that month's membership fee is credited 20%."}
+          {employer.membership === "on_call" ? " Thrive On Call includes priority acknowledgement within 1 hour." : ""}
+        </p>
       </section>
       <p className="privacy">
         <Icon name="shield" />

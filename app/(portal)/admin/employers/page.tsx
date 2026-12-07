@@ -3,6 +3,9 @@ import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { requireThrive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createEmployer } from "../actions";
+import { MembershipFields } from "@/components/MembershipFields";
+import { PLANS } from "@/lib/membership";
+import type { MembershipPlan } from "@/lib/types";
 
 export const metadata = { title: "Employers" };
 
@@ -35,7 +38,7 @@ export default async function Employers() {
                     {count(cases, e.id, (c) => c.stage < 6)} open cases · {count(people, e.id)} people with access
                   </small>
                 </div>
-                <span className="pill p-info">{e.tier}</span>
+                <span className={`pill ${e.membership === "none" ? "p-mute" : "p-info"}`}>{PLANS[e.membership as MembershipPlan]?.label ?? "No membership"}</span>
                 <Link className="btn" href={`/admin/cases?employer=${e.id}`}>View cases</Link>
                 <Link className="btn" href={`/admin/employers/${e.id}`}>Details and people</Link>
               </div>
@@ -52,13 +55,8 @@ export default async function Employers() {
             <div className="field"><label htmlFor="en">Name</label><input id="en" name="name" required /></div>
             <div className="field"><label htmlFor="ea">ABN</label><input id="ea" name="abn" /></div>
             <div className="field"><label htmlFor="ei">Industry</label><input id="ei" name="industry" /></div>
-            <div className="field">
-              <label htmlFor="et">Service tier</label>
-              <select id="et" name="tier" defaultValue="Essential">
-                <option>Essential</option><option>Professional</option><option>Complete</option>
-              </select>
-            </div>
-            <div className="field"><label htmlFor="es">Start date</label><input id="es" name="start_date" type="date" /></div>
+            <MembershipFields />
+            <div className="field"><label htmlFor="es">Client since</label><input id="es" name="start_date" type="date" /></div>
           </div>
           <div className="form-actions"><SubmitButton>Add employer</SubmitButton></div>
         </ActionForm>

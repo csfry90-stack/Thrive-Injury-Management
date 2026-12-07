@@ -3,6 +3,7 @@ import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { requireThrive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { openCase } from "../../actions";
+import { CASE_TYPES, CASE_TYPE_ORDER } from "@/lib/membership";
 
 export const metadata = { title: "New case" };
 
@@ -54,9 +55,22 @@ export default async function NewCase({ searchParams }: { searchParams: Promise<
               <input id="nd" name="injury_date" type="date" />
             </div>
           </div>
+          <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="label" style={{ marginBottom: 6 }}>Type of case</legend>
+            {CASE_TYPE_ORDER.map((t, i) => (
+              <label key={t} className="check" style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 6 }}>
+                <input type="radio" name="case_type" value={t} defaultChecked={i === 0} />
+                <span>
+                  <b>{CASE_TYPES[t].label}</b>
+                  <br />
+                  <small className="muted">{CASE_TYPES[t].help}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
           <div className="form-grid">
             <div className="field">
-              <label htmlFor="nc">Claim number, if lodged</label>
+              <label htmlFor="nc">Claim number (claims only)</label>
               <input id="nc" name="claim_number" autoComplete="off" />
             </div>
             <div className="field">

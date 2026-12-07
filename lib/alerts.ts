@@ -30,7 +30,7 @@ async function recipients(db: ReturnType<typeof createAdminClient>) {
 export async function runDailyAlerts(today = todayPerth()) {
   const db = createAdminClient();
   const [{ data: cases }, { data: certs }, { data: programs }, { data: meetings }, { data: docs }, people] = await Promise.all([
-    db.from("cases").select("id, ref, employer_id, stage, injury_date, incapacity_start_date, dismissal_notice_given_on, workers(full_name)").lt("stage", 6),
+    db.from("cases").select("id, ref, employer_id, stage, case_type, injury_date, incapacity_start_date, dismissal_notice_given_on, workers(full_name)").lt("stage", 6),
     db.from("capacity_certificates").select("id, case_id, capacity_kind, valid_from, valid_to, created_at"),
     db.from("rtw_programs").select("id, case_id, version, status, certificate_id, cert_valid_from, review_date, worker_agreed_on, copy_to_worker_on, copy_to_doctor_on"),
     db.from("meetings").select("id, case_id, title, starts_at, state, created_at"),
