@@ -30,7 +30,7 @@ export function renderEmail(intro: string, items: { text: string; path?: string 
     .map((i) => `<li style="margin:0 0 10px;font-family:Inter,Arial,sans-serif;font-size:15px;line-height:1.5;color:#0F1F2E">${i.path ? `<a href="${site}${i.path}" style="color:#0F1F2E">${escape(i.text)}</a>` : escape(i.text)}</li>`)
     .join("")}</ul>`;
   const html = layout({
-    logoUrl: process.env.EMAIL_LOGO_URL || undefined,
+    logoUrl: process.env.EMAIL_LOGO_URL || `${site}/brand/thrive-logo-800.png`,
     preheader: escape(items[0]?.text ?? intro),
     body: p(escape(intro)) + list + button(site, "Open the portal") + (outro ? p(escape(outro), true) : ""),
     footerNote: "You get these emails because you have a Thrive client portal account. You can turn them off on your account page.",

@@ -4,7 +4,7 @@ export function AuthCard({ title, intro, children }: { title: string; intro?: Re
   return (
     <div className="login">
       <div className="panel stack" style={{ padding: 28, width: "100%", maxWidth: 420 }}>
-        <Brand />
+        <Brand tagline />
         <div>
           <h1>{title}</h1>
           {intro ? <p className="muted" style={{ margin: "4px 0 0" }}>{intro}</p> : null}

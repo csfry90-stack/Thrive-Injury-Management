@@ -8,16 +8,12 @@ export const BRAND = { navy: "#0F1F2E", green: "#6BAA3D", grey: "#7A8694", line:
 const FONT = "Inter,'Helvetica Neue',Arial,sans-serif";
 const HEAD = "Montserrat,'Helvetica Neue',Arial,sans-serif";
 
-// Set EMAIL_LOGO_URL (a public https PNG, about 360 px wide) to show the logo
-// image. Without it the text wordmark is used, which also shows when a mail
-// app blocks images.
-export function header(logoUrl?: string) {
-  const mark = logoUrl
-    ? `<img src="${logoUrl}" width="180" alt="Thrive Injury Management &amp; Prevention" style="display:block;border:0;width:180px;max-width:180px;height:auto">`
-    : `<div style="font-family:${HEAD};font-size:22px;font-weight:700;letter-spacing:6px;color:${BRAND.navy};line-height:1">THRIVE</div>
-<div style="font-family:${FONT};font-size:10px;letter-spacing:2px;color:${BRAND.navy};padding-top:6px;margin-top:6px;border-top:2px solid ${BRAND.green};display:inline-block">INJURY MANAGEMENT &amp; PREVENTION</div>
-<div style="font-family:${FONT};font-size:9px;letter-spacing:3px;color:${BRAND.green};padding-top:4px">PREVENT. RECOVER. THRIVE.</div>`;
-  return `<tr><td style="padding:28px 32px 20px;border-bottom:1px solid ${BRAND.line}">${mark}</td></tr>`;
+// The logo is a PNG served by the portal (public/brand). Its alt text "Thrive"
+// shows when a mail app blocks images.
+export function header(logoUrl: string) {
+  return `<tr><td style="padding:26px 32px 18px;border-bottom:1px solid ${BRAND.line}">
+<img src="${logoUrl}" width="200" alt="Thrive" style="display:block;border:0;outline:none;width:200px;max-width:200px;height:auto;font-family:${HEAD};font-size:22px;font-weight:700;letter-spacing:4px;color:${BRAND.navy}">
+</td></tr>`;
 }
 
 export function button(href: string, label: string) {
@@ -32,7 +28,7 @@ export const p = (html: string, small = false) =>
 export const h1 = (text: string) =>
   `<h1 style="margin:0 0 14px;font-family:${HEAD};font-size:20px;line-height:1.3;font-weight:700;color:${BRAND.navy}">${text}</h1>`;
 
-export function layout(opts: { preheader: string; body: string; footerNote: string; logoUrl?: string }) {
+export function layout(opts: { preheader: string; body: string; footerNote: string; logoUrl: string }) {
   return `<!doctype html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Thrive Injury Management &amp; Prevention</title></head>
 <body style="margin:0;padding:0;background:${BRAND.bg}">

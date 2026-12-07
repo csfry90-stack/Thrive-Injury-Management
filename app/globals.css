@@ -254,3 +254,10 @@ details.panel[open] > summary{margin-bottom:12px}
   .paper{border:0;padding:0}
   .paper h2{break-after:avoid}
 }
+
+/* Logo */
+.brand .logo{display:block;height:auto;max-width:100%}
+.brand .logo-dark{display:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .brand .logo-light{display:none}:root:not([data-theme="light"]) .brand .logo-dark{display:block}}
+:root[data-theme="dark"] .brand .logo-light{display:none}
+:root[data-theme="dark"] .brand .logo-dark{display:block}
