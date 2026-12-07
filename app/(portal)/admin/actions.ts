@@ -331,6 +331,25 @@ export async function invitePerson(_: ActionResult, f: FormData): Promise<Action
   return done(`Invite sent to ${email}. The link expires in 24 hours.`, null);
 }
 
+// Sends a fresh invite to someone who hasn't set up their account yet.
+export async function resendInvite(_: ActionResult, f: FormData): Promise<ActionResult> {
+  if (!(await assertThrive())) return { error: "Only Thrive can send invites." };
+  const supabase = await createClient();
+  const { data: p } = await supabase.from("profiles").select("id, email, role").eq("id", str(f, "id")).single();
+  if (!p || p.role === "thrive_admin") return { error: "Person not found." };
+  const admin = createAdminClient();
+  const { data: u } = await admin.auth.admin.getUserById(p.id);
+  if (u.user?.last_sign_in_at) return { error: "They've already set up their account. They can use \"Forgot password\" on the sign-in page." };
+  const { error } = await admin.auth.admin.inviteUserByEmail(p.email, {
+    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/confirm?next=/set-password`,
+  });
+  if (error) {
+    console.error(error);
+    return { error: "The invite didn't send. Try again in a minute." };
+  }
+  return { ok: `New invite sent to ${p.email}. The link expires in 24 hours.` };
+}
+
 export async function removePerson(_: ActionResult, f: FormData): Promise<ActionResult> {
   if (!(await assertThrive())) return { error: "Only Thrive can remove people." };
   const supabase = await createClient();

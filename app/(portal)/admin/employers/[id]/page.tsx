@@ -4,7 +4,7 @@ import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { requireThrive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { Employer, Profile } from "@/lib/types";
-import { invitePerson, removePerson, updateEmployer } from "../../actions";
+import { invitePerson, removePerson, resendInvite, updateEmployer } from "../../actions";
 
 export const metadata = { title: "Employer" };
 
@@ -44,6 +44,10 @@ export default async function EmployerDetail({ params }: { params: Promise<{ id:
                 <span className={`pill ${p.role === "employer_admin" ? "p-info" : "p-mute"}`}>
                   {p.role === "employer_admin" ? "Admin" : "Can view"}
                 </span>
+                <ActionForm action={resendInvite}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <SubmitButton className="btn link">Resend invite</SubmitButton>
+                </ActionForm>
                 <ActionForm action={removePerson}>
                   <input type="hidden" name="id" value={p.id} />
                   <SubmitButton className="btn link">Remove access</SubmitButton>
