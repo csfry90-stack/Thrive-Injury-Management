@@ -15,6 +15,7 @@ export default async function PortalLayout({ children }: { children: React.React
     const items: NavItem[] = [
       { href: "/admin", label: "Dashboard", icon: "dash", exact: true },
       { href: "/admin/cases", label: "All cases", icon: "allcases" },
+      { href: "/admin/prevention", label: "Prevention", icon: "prevention" },
       { href: "/admin/employers", label: "Employers", icon: "employers" },
       { href: "/admin/templates", label: "Letters", icon: "letters" },
       { href: "/admin/cases/new", label: "New case", icon: "newcase" },
@@ -33,6 +34,7 @@ export default async function PortalLayout({ children }: { children: React.React
   ]);
   const items: NavItem[] = [
     { href: "/cases", label: "Cases", icon: "cases" },
+    { href: "/prevention", label: "Prevention", icon: "prevention" },
     { href: "/actions", label: "Actions", icon: "actions", badge: pending.length },
     { href: "/account", label: "Your account", icon: "account" },
   ];

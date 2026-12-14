@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireThrive } from "@/lib/auth";
 import { listCases } from "@/lib/data";
-import { isOffWork, monthStartPerth, TZ } from "@/lib/format";
+import { isOffWork, monthStartPerth, todayPerth, TZ } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { complianceFor } from "@/lib/compliance";
@@ -18,7 +18,7 @@ function greeting() {
 export default async function Dashboard() {
   const me = await requireThrive();
   const supabase = await createClient();
-  const [cases, employers, time, pendingMeetings, pendingDocs, certs, programs, sentLog] = await Promise.all([
+  const [cases, employers, time, pendingMeetings, pendingDocs, certs, programs, sentLog, preventionOverdue] = await Promise.all([
     listCases(),
     supabase.from("employers").select("id", { count: "exact", head: true }),
     supabase.from("time_entries").select("case_id, hours").gte("worked_on", monthStartPerth()),
@@ -27,7 +27,9 @@ export default async function Dashboard() {
     supabase.from("capacity_certificates").select("id, case_id, capacity_kind, valid_from, valid_to, created_at"),
     supabase.from("rtw_programs").select("id, case_id, version, status, certificate_id, cert_valid_from, review_date, worker_agreed_on, copy_to_worker_on, copy_to_doctor_on"),
     supabase.from("alert_log").select("id", { count: "exact", head: true }).gte("sent_at", new Date(Date.now() - 7 * 86_400_000).toISOString()),
+    supabase.from("prevention_actions").select("id", { count: "exact", head: true }).neq("status", "done").lt("due_on", todayPerth()),
   ]);
+  const prevOverdue = preventionOverdue.count ?? 0;
   const compliance = cases
     .filter((k) => k.stage < 6)
     .flatMap((k) =>
@@ -71,8 +73,14 @@ export default async function Dashboard() {
       </div>
       <section className="panel">
         <h2>Needs your attention</h2>
-        {atRisk.length + fresh.length + lowHours.length + compliance.length ? (
+        {atRisk.length + fresh.length + lowHours.length + compliance.length + prevOverdue ? (
           <div className="list">
+            {prevOverdue ? (
+              <Link className="row" href="/admin/prevention" style={{ textDecoration: "none" }}>
+                <span className="pill p-warn">Prevention</span>
+                <div className="grow"><b>{prevOverdue} prevention action{prevOverdue === 1 ? " is" : "s are"} overdue</b><small>Hazard and action register</small></div>
+              </Link>
+            ) : null}
             {compliance.map(({ k, i }) => (
               <Link key={"c" + k.id + i.key} className="row" href={`/admin/cases/${k.ref}${i.key.startsWith("program") || i.key === "copies" || i.key === "review" ? "?tab=program" : ""}`} style={{ textDecoration: "none" }}>
                 <span className="pill p-warn">{i.status === "overdue" ? "Overdue" : "Due"}</span>
@@ -106,7 +114,7 @@ export default async function Dashboard() {
         <h2>Email alerts</h2>
         <p style={{ marginTop: 0 }}>
           Every morning at 6 am Perth time the portal emails you, and the employers, about certificates ending, meetings tomorrow, actions waiting three days or more,
-          program reviews and the 12-month obligation period ending. You get program and expired certificate alerts too. Each alert goes once. {sentLog.count ?? 0} sent in the last 7 days.
+          program reviews, the 12-month obligation period ending, overdue prevention actions and prevention work booked for tomorrow. You get program and expired certificate alerts too. Each alert goes once. {sentLog.count ?? 0} sent in the last 7 days.
         </p>
         <div className="form-actions">
           <ActionForm action={sendAlertsNow}>

@@ -2,7 +2,8 @@
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/components/ActionForm";
 import { createClient } from "@/lib/supabase/server";
-import { notifyCase } from "@/lib/alerts";
+import { notifyCase, notifyThrive } from "@/lib/alerts";
+import { getProfile } from "@/lib/auth";
 
 export async function respondToMeeting(_: ActionResult, f: FormData): Promise<ActionResult> {
   const state = f.get("state") === "change_requested" ? "change_requested" : "confirmed";
@@ -48,4 +49,29 @@ export async function setEmailAlerts(_: ActionResult, f: FormData): Promise<Acti
   if (error) return { error: "That didn't save. Try again." };
   revalidatePath("/", "layout");
   return { ok: on ? "Email alerts are on." : "Email alerts are off." };
+}
+
+// Employers update the status of their prevention actions and comment on them.
+// Thrive uses the same function to comment.
+export async function updatePreventionAction(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const raw = String(f.get("status") ?? "");
+  const status = ["open", "in_progress", "done"].includes(raw) ? raw : null;
+  const comment = String(f.get("comment") ?? "").trim();
+  if (!status && !comment) return { error: "Choose a status or write a comment." };
+  if (comment.length > 5000) return { error: "Keep comments under 5,000 characters." };
+  const id = String(f.get("id"));
+  const supabase = await createClient();
+  const { data: before } = await supabase.from("prevention_actions").select("status, action, employer_id, employers(name)").eq("id", id).maybeSingle();
+  const { error } = await supabase.rpc("update_prevention_action", { p_action: id, p_status: status, p_comment: comment || null });
+  if (error) return { error: error.code === "42501" ? "Thrive looks after this action. Add a comment instead." : "That didn't save. Try again." };
+  const me = await getProfile();
+  if (before && me?.role !== "thrive_admin") {
+    const emp = (before.employers as unknown as { name: string } | null)?.name ?? "An employer";
+    const changed = status && status !== before.status;
+    const what = changed ? (status === "done" ? "marked a prevention action done" : "updated a prevention action") : "commented on a prevention action";
+    await notifyThrive(`${emp} ${what}: ${before.action}.`, `/admin/prevention/${before.employer_id}?tab=actions`);
+  }
+  revalidatePath("/", "layout");
+  if (me?.role === "thrive_admin") return { ok: "Saved. The employer can see it." };
+  return { ok: status === "done" ? "Marked done. Thrive has been told." : "Saved. Thrive has been told." };
 }
