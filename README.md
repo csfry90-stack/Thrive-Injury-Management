@@ -79,5 +79,6 @@ Before real client data goes in: privacy policy and collection notice, consent w
 - Messages on each case between the employer and Thrive, plus a Thrive contact log for emails and calls (Thrive only unless shared).
 - WA compliance dates on each case: 12-month employment obligation, 28-day dismissal notice, program required or needing amendment, copies, review and certificate dates.
 - Letter templates with placeholders filled from the case; letters can be shared with the employer.
+- Prevention, for employers and Thrive: a prevention plan for each plan year (filled in from the membership's inclusions, with progress for each kind of work), an activity log of site risk reviews, training, toolbox talks and check-ins (hours logged there go into membership time, which employers see only as monthly totals), a hazard and action register (employers update their own actions and comment; overdue actions and work booked for tomorrow go in the daily email), and prevention documents shared with the employer. `supabase/tests/prevention.test.sql` checks the access rules.
 
 Not yet: forwarding emails into a case automatically (needs an inbound email service), Thrive's response-time standard (placeholders shown), real e-signatures ("Mark as signed" records the employer's confirmation), injured worker access, the real logo.

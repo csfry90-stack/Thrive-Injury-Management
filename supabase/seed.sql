@@ -141,3 +141,65 @@ update public.time_entries t set basis = 'claim' from public.cases c where c.id 
 insert into public.time_entries (case_id, employer_id, worked_on, hours, activity, basis) values
   (null, '20000000-0000-0000-0000-000000000001', '2026-11-12', 1.5, 'Toolbox talk: manual handling, Kewdale', 'membership'),
   (null, '20000000-0000-0000-0000-000000000001', '2026-12-02', 1, 'Advice: suitable duties register update', 'membership');
+
+-- Prevention sample data
+insert into public.prevention_plans (id, employer_id, starts_on, ends_on) values
+  ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '2026-07-01', '2027-06-30'),
+  ('50000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', '2026-09-01', '2027-08-31');
+insert into public.prevention_plan_items (plan_id, employer_id, activity_type, target) values
+  ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'site_risk_review', 2),
+  ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'training', 2),
+  ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'toolbox_talk', 4),
+  ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'check_in', 4),
+  ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'pdd', 3),
+  ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'procedure', 1),
+  ('50000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', 'site_risk_review', 1),
+  ('50000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', 'training', 1),
+  ('50000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', 'toolbox_talk', 2),
+  ('50000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', 'check_in', 4),
+  ('50000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', 'procedure', 1);
+
+insert into public.prevention_activities (id, employer_id, activity_type, title, status, held_on, site, attendees, summary) values
+  ('60000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'site_risk_review', 'Site risk review, Kewdale warehouse', 'done', '2026-07-15', 'Kewdale', null,
+   'Walked the warehouse floor, dispatch and loading dock with the supervisor. Main risks: manual handling at the pick faces and pedestrian and forklift interaction at the dock. Three actions raised.'),
+  ('60000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 'procedure', 'Injury reporting procedure and suitable duties register', 'done', '2026-08-05', null, null,
+   'Injury reporting procedure written and agreed. Suitable duties register built for warehouse, driving and dispatch roles.'),
+  ('60000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', 'training', 'Manual handling session, warehouse crew', 'done', '2026-09-10', 'Kewdale', 14,
+   'Safe lifting, team lifts and when to use the pallet jack. Practical session at the pick faces.'),
+  ('60000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000001', 'check_in', 'Quarterly check-in', 'done', '2026-10-01', null, null,
+   'Reviewed early reports, open actions and the coming quarter''s plan with Alex.'),
+  ('60000000-0000-0000-0000-000000000005', '20000000-0000-0000-0000-000000000001', 'toolbox_talk', 'Toolbox talk: manual handling', 'done', '2026-11-12', 'Kewdale', 18,
+   'Pre-start talk on reporting discomfort early and setting up the pick faces.'),
+  ('60000000-0000-0000-0000-000000000006', '20000000-0000-0000-0000-000000000001', 'toolbox_talk', 'Toolbox talk: driving and loading', 'planned', '2026-12-15', 'Welshpool', null, null),
+  ('60000000-0000-0000-0000-000000000007', '20000000-0000-0000-0000-000000000001', 'site_risk_review', 'Site risk review, Welshpool depot', 'planned', '2027-01-20', 'Welshpool', null, null),
+  ('60000000-0000-0000-0000-000000000008', '20000000-0000-0000-0000-000000000002', 'site_risk_review', 'Site risk review, Henderson workshop', 'done', '2026-09-20', 'Henderson', null,
+   'Workshop walk-through. Grinding and overhead lifting are the main risks.');
+
+update public.time_entries set prevention_activity_id = '60000000-0000-0000-0000-000000000005'
+  where employer_id = '20000000-0000-0000-0000-000000000001' and activity = 'Toolbox talk: manual handling, Kewdale';
+
+insert into public.prevention_actions (id, employer_id, activity_id, hazard, site, risk, action, owner, due_on, status) values
+  ('70000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001',
+   'Damaged upright on pallet racking, aisle 4', 'Kewdale', 'high', 'Unload the bay and have the racking inspected and repaired', 'employer', '2026-12-10', 'open'),
+  ('70000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001',
+   'Heavy cartons stored at floor level at the pick faces', 'Kewdale', 'medium', 'Move fast-moving heavy lines to waist-height shelving', 'employer', '2027-01-15', 'in_progress'),
+  ('70000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001',
+   'Pedestrian walkway lines worn at the loading dock', 'Kewdale', 'high', 'Repaint walkway and forklift exclusion lines', 'employer', '2026-09-30', 'done'),
+  ('70000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000001', null,
+   'No physical demands descriptions for warehouse roles', null, 'low', 'Write physical demands descriptions for storeperson, driver and dispatch clerk', 'thrive', '2027-02-28', 'open'),
+  ('70000000-0000-0000-0000-000000000005', '20000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000008',
+   'Grinding station has no screen between bays', 'Henderson', 'high', 'Install welding screens between grinding bays', 'employer', '2026-12-20', 'open');
+
+insert into public.prevention_action_updates (action_id, employer_id, author_name, from_thrive, body, new_status) values
+  ('70000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 'Alex Morgan', false, 'Shelving ordered, arriving early January.', 'in_progress');
+
+-- Document rows without files (the seed has no storage objects).
+insert into public.prevention_documents (employer_id, activity_id, category, name, description, storage_path, mime_type, shared_with_employer) values
+  ('20000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'report', 'Site risk review report, Kewdale', 'July 2026',
+   '20000000-0000-0000-0000-000000000001/prevention/seed-site-review.pdf', 'application/pdf', true),
+  ('20000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000002', 'procedure', 'Injury reporting procedure', 'Version 1, August 2026',
+   '20000000-0000-0000-0000-000000000001/prevention/seed-procedure.pdf', 'application/pdf', true),
+  ('20000000-0000-0000-0000-000000000001', null, 'register', 'Suitable duties register', 'Warehouse, driving and dispatch',
+   '20000000-0000-0000-0000-000000000001/prevention/seed-register.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', true),
+  ('20000000-0000-0000-0000-000000000001', null, 'other', 'Draft physical demands description, storeperson', 'Thrive working draft',
+   '20000000-0000-0000-0000-000000000001/prevention/seed-pdd-draft.docx', null, false);

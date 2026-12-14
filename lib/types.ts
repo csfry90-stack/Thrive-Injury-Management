@@ -128,3 +128,75 @@ export type CaseMessage = {
 };
 export type Letter = { id: string; title: string; body: string; shared_with_employer: boolean; created_at: string; updated_at: string };
 export type LetterTemplate = { id: string; name: string; description: string | null; body: string };
+
+// Prevention
+export type PreventionActivityType =
+  | "site_risk_review"
+  | "training"
+  | "toolbox_talk"
+  | "check_in"
+  | "pdd"
+  | "procedure"
+  | "leadership_report"
+  | "assessment"
+  | "other";
+export type PreventionActivityStatus = "planned" | "done" | "cancelled";
+export type RiskRating = "low" | "medium" | "high";
+export type PreventionActionOwner = "employer" | "thrive";
+export type PreventionActionStatus = "open" | "in_progress" | "done";
+export type PreventionDocCategory = "procedure" | "register" | "pdd" | "training_record" | "report" | "other";
+
+export type PreventionPlanItem = { id: string; activity_type: PreventionActivityType; target: number };
+export type PreventionPlanWithItems = {
+  id: string;
+  employer_id: string;
+  starts_on: string;
+  ends_on: string;
+  notes: string | null;
+  prevention_plan_items: PreventionPlanItem[];
+};
+export type PreventionActivity = {
+  id: string;
+  employer_id: string;
+  activity_type: PreventionActivityType;
+  title: string;
+  status: PreventionActivityStatus;
+  held_on: string;
+  site: string | null;
+  attendees: number | null;
+  summary: string | null;
+};
+export type PreventionActionUpdate = {
+  id: string;
+  action_id: string;
+  author_name: string;
+  from_thrive: boolean;
+  body: string | null;
+  new_status: PreventionActionStatus | null;
+  created_at: string;
+};
+export type PreventionAction = {
+  id: string;
+  employer_id: string;
+  activity_id: string | null;
+  hazard: string;
+  site: string | null;
+  risk: RiskRating;
+  action: string;
+  owner: PreventionActionOwner;
+  due_on: string | null;
+  status: PreventionActionStatus;
+  completed_on: string | null;
+  created_at: string;
+};
+export type PreventionDocument = {
+  id: string;
+  employer_id: string;
+  activity_id: string | null;
+  category: PreventionDocCategory;
+  name: string;
+  description: string | null;
+  mime_type: string | null;
+  shared_with_employer: boolean;
+  uploaded_at: string;
+};

@@ -6,9 +6,29 @@ import { fmtDate, fmtTime, todayPerth } from "./format";
 
 // Who gets which email. These are the defaults until Cam decides otherwise:
 // employers get what they need to act on; Cam gets everything.
-const EMPLOYER_KINDS = new Set(["cert_expiring", "meeting_tomorrow", "action_overdue", "program_review", "obligation_ending"]);
+const EMPLOYER_KINDS = new Set([
+  "cert_expiring",
+  "meeting_tomorrow",
+  "action_overdue",
+  "program_review",
+  "obligation_ending",
+  "prevention_overdue",
+  "prevention_tomorrow",
+]);
 
-type Item = { kind: string; key: string; text: string; ref: string; tab?: string; employerId: string; caseId: string };
+// Case items carry the case ref. Prevention items have no case: they link to
+// the employer's prevention section, and Thrive's copy names the employer.
+type Item = {
+  kind: string;
+  key: string;
+  text: string;
+  employerId: string;
+  caseId: string | null;
+  ref?: string;
+  tab?: string;
+  thriveText?: string;
+  thriveOnly?: boolean;
+};
 type Recipient = { id: string; email: string; full_name: string; role: string; employer_id: string | null };
 
 const initials = (name: string) =>
@@ -21,6 +41,11 @@ const initials = (name: string) =>
 const casePath = (role: string, ref: string, tab?: string) =>
   `${role === "thrive_admin" ? "/admin/cases" : "/cases"}/${ref}${tab ? `?tab=${tab}` : ""}`;
 
+const preventionPath = (role: string, employerId: string, tab?: string) =>
+  `${role === "thrive_admin" ? `/admin/prevention/${employerId}` : "/prevention"}${tab ? `?tab=${tab}` : ""}`;
+
+const itemPath = (role: string, i: Item) => (i.ref ? casePath(role, i.ref, i.tab) : preventionPath(role, i.employerId, i.tab));
+
 async function recipients(db: ReturnType<typeof createAdminClient>) {
   const { data } = await db.from("profiles").select("id, email, full_name, role, employer_id").eq("email_alerts", true);
   return (data ?? []) as Recipient[];
@@ -29,13 +54,16 @@ async function recipients(db: ReturnType<typeof createAdminClient>) {
 // Builds and sends one digest email per person. Each item is sent once only.
 export async function runDailyAlerts(today = todayPerth()) {
   const db = createAdminClient();
-  const [{ data: cases }, { data: certs }, { data: programs }, { data: meetings }, { data: docs }, people] = await Promise.all([
+  const [{ data: cases }, { data: certs }, { data: programs }, { data: meetings }, { data: docs }, people, { data: employers }, { data: pActions }, { data: pActivities }] = await Promise.all([
     db.from("cases").select("id, ref, employer_id, stage, case_type, injury_date, incapacity_start_date, dismissal_notice_given_on, workers(full_name)").lt("stage", 6),
     db.from("capacity_certificates").select("id, case_id, capacity_kind, valid_from, valid_to, created_at"),
     db.from("rtw_programs").select("id, case_id, version, status, certificate_id, cert_valid_from, review_date, worker_agreed_on, copy_to_worker_on, copy_to_doctor_on"),
     db.from("meetings").select("id, case_id, title, starts_at, state, created_at"),
     db.from("documents").select("id, case_id, name, employer_action, action_done_at, shared_with_employer, uploaded_at"),
     recipients(db),
+    db.from("employers").select("id, name"),
+    db.from("prevention_actions").select("id, employer_id, action, site, owner, due_on, status").neq("status", "done").lt("due_on", today),
+    db.from("prevention_activities").select("id, employer_id, title, held_on, status").eq("status", "planned").eq("held_on", addDays(today, 1)),
   ]);
 
   const items: Item[] = [];
@@ -77,6 +105,34 @@ export async function runDailyAlerts(today = todayPerth()) {
     }
   }
 
+  // Prevention: overdue actions and work booked for tomorrow.
+  const employerName = new Map((employers ?? []).map((e) => [e.id as string, e.name as string]));
+  for (const a of pActions ?? []) {
+    const text = `Prevention action overdue (due ${fmtDate(a.due_on)}): ${a.action}${a.site ? `, ${a.site}` : ""}.`;
+    items.push({
+      kind: "prevention_overdue",
+      key: `prev_overdue:${a.id}:${a.due_on}`,
+      text,
+      thriveText: `${employerName.get(a.employer_id) ?? "Employer"}: ${text.charAt(0).toLowerCase()}${text.slice(1)}${a.owner === "thrive" ? " Thrive owns this one." : ""}`,
+      thriveOnly: a.owner === "thrive",
+      employerId: a.employer_id,
+      caseId: null,
+      tab: "actions",
+    });
+  }
+  for (const v of pActivities ?? []) {
+    const text = `Tomorrow: ${v.title}.`;
+    items.push({
+      kind: "prevention_tomorrow",
+      key: `prev_tomorrow:${v.id}:${v.held_on}`,
+      text,
+      thriveText: `${employerName.get(v.employer_id) ?? "Employer"}: ${v.title} tomorrow.`,
+      employerId: v.employer_id,
+      caseId: null,
+      tab: "activities",
+    });
+  }
+
   // Skip anything each person has already been sent.
   const { data: sent } = await db.from("alert_log").select("recipient_id, dedupe_key");
   const already = new Set((sent ?? []).map((s) => `${s.recipient_id}|${s.dedupe_key}`));
@@ -86,12 +142,12 @@ export async function runDailyAlerts(today = todayPerth()) {
     const mine = items.filter(
       (i) =>
         !already.has(`${p.id}|${i.key}`) &&
-        (p.role === "thrive_admin" || (p.employer_id === i.employerId && EMPLOYER_KINDS.has(i.kind))),
+        (p.role === "thrive_admin" || (p.employer_id === i.employerId && EMPLOYER_KINDS.has(i.kind) && !i.thriveOnly)),
     );
     if (!mine.length) continue;
     const body = renderEmail(
-      p.role === "thrive_admin" ? "Here's what needs attention across your cases today:" : "Here's what needs your attention today:",
-      mine.map((i) => ({ text: i.text, path: casePath(p.role, i.ref, i.tab) })),
+      p.role === "thrive_admin" ? "Here's what needs attention across your cases and prevention work today:" : "Here's what needs your attention today:",
+      mine.map((i) => ({ text: p.role === "thrive_admin" && i.thriveText ? i.thriveText : i.text, path: itemPath(p.role, i) })),
     );
     const ok = await sendEmail(p.email, `Thrive: ${mine.length} item${mine.length === 1 ? "" : "s"} for ${fmtDate(today)}`, body);
     if (ok) {
@@ -120,6 +176,27 @@ export async function notifyCase(caseId: string, audience: "employer" | "thrive"
         sendEmail(p.email, `Thrive: update on ${c.ref}`, renderEmail(text(who), [{ text: "Open the case", path: casePath(p.role, c.ref, tab) }])),
       ),
     );
+  } catch (e) {
+    console.error("[notify failed]", e);
+  }
+}
+
+// Sends an alert about an employer's prevention work straight away.
+export async function notifyEmployer(employerId: string, text: string, path: string) {
+  try {
+    const db = createAdminClient();
+    const people = (await recipients(db)).filter((p) => p.role !== "thrive_admin" && p.employer_id === employerId);
+    await Promise.all(people.map((p) => sendEmail(p.email, "Thrive: prevention update", renderEmail(text, [{ text: "Open your prevention plan", path }]))));
+  } catch (e) {
+    console.error("[notify failed]", e);
+  }
+}
+
+export async function notifyThrive(text: string, path: string) {
+  try {
+    const db = createAdminClient();
+    const people = (await recipients(db)).filter((p) => p.role === "thrive_admin");
+    await Promise.all(people.map((p) => sendEmail(p.email, "Thrive: prevention update", renderEmail(text, [{ text: "Open it in the portal", path }]))));
   } catch (e) {
     console.error("[notify failed]", e);
   }

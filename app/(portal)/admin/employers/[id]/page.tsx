@@ -34,6 +34,7 @@ export default async function EmployerDetail({ params }: { params: Promise<{ id:
         </div>
         <div className="form-actions">
           <Link className="btn" href={`/admin/cases?employer=${emp.id}`}>View cases</Link>
+          <Link className="btn" href={`/admin/prevention/${emp.id}`}>Prevention</Link>
           <Link className="btn primary" href={`/admin/cases/new?employer=${emp.id}`}>New case</Link>
         </div>
       </div>
@@ -41,7 +42,7 @@ export default async function EmployerDetail({ params }: { params: Promise<{ id:
       <section className="panel">
         <h2>Membership time not tied to a case</h2>
         <p className="fine muted" style={{ marginTop: 0 }}>
-          Prevention work, advice, training and site visits. Comes out of {emp.name}'s membership hours. Only Thrive sees these entries; the employer sees monthly totals.
+          Advice and other work not tied to a case. Log prevention work (reviews, training, toolbox talks) on the <Link href={`/admin/prevention/${emp.id}?tab=activities`}>Prevention</Link> page so it counts towards their plan; its hours appear here too. Comes out of {emp.name}'s membership hours. Only Thrive sees these entries; the employer sees monthly totals.
         </p>
         {(entries as TimeEntry[] | null)?.length ? (
           <table className="tbl compact" style={{ marginBottom: 12 }}>

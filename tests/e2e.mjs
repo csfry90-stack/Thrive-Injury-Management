@@ -95,6 +95,32 @@ try {
   await page.waitForSelector("text=Done by employer");
   check(true, "Employer can mark the plan as signed");
 
+  // Prevention: plan, register, documents. Coastal only sees its own.
+  await page.goto(`${BASE}/prevention`);
+  const prev = await page.innerText("main");
+  check(prev.includes("Your prevention plan") && prev.includes("Toolbox talks") && prev.includes("1 of 4 done"), "Employer sees their prevention plan and progress");
+  check(!prev.includes("Henderson") && !prev.includes("Ironbark"), "Coastal sees no prevention work from Ironbark");
+  await shot(page, "20-employer-prevention");
+  await page.click("a[role=tab]:has-text('Hazards and actions')");
+  await page.waitForSelector("h2:has-text('Hazard and action register')");
+  const racking = page.locator(".action-row", { hasText: "Unload the bay" });
+  check((await racking.innerText()).includes("Overdue"), "An overdue action is flagged");
+  const thriveOwned = page.locator(".action-row", { hasText: "physical demands descriptions for storeperson" });
+  await thriveOwned.locator("summary").click();
+  check((await thriveOwned.locator("select[name=status]").count()) === 0, "Employers can't set the status of Thrive's actions");
+  await shot(page, "21-employer-register");
+  await racking.locator("summary").click();
+  await racking.locator("select[name=status]").selectOption("done");
+  await racking.locator("input[name=comment]").fill("Racking repaired by the supplier");
+  await racking.locator("button:has-text('Save')").click();
+  await page.waitForSelector("summary:has-text('Done (2)')");
+  check(true, "Employer marks their action done, and it moves to Done");
+  await page.click("a[role=tab]:has-text('Documents')");
+  await page.waitForSelector("h2:has-text('Prevention documents')");
+  const pdocs = await page.innerText("main");
+  check(pdocs.includes("Suitable duties register") && !pdocs.includes("Draft physical demands"), "Employer sees shared prevention documents only");
+  await shot(page, "22-employer-prevention-docs");
+
   // Stage 2: compliance dates, program sign-off, messages, email alerts setting.
   await page.goto(`${BASE}/cases/TH-1042`);
   check((await page.textContent("main")).includes("WA compliance dates"), "Employer sees the WA compliance dates");
@@ -227,6 +253,46 @@ try {
     "A case that isn't a claim skips the claim stages and WA compliance dates");
   await shot(a, "14b-admin-early-intervention");
 
+  // Prevention, admin side.
+  await a.goto(`${BASE}/admin/prevention`);
+  const ap = await a.innerText("main");
+  check(ap.includes("Coastal Logistics") && ap.includes("Ironbark Fabrication") && ap.includes("Toolbox talk: driving and loading"), "Cam sees prevention across employers and what's coming up");
+  await shot(a, "23-admin-prevention");
+  await a.goto(`${BASE}/admin/prevention/20000000-0000-0000-0000-000000000001?tab=activities`);
+  await a.click("summary:has-text('Record or book prevention work')");
+  await a.selectOption("#nat", "toolbox_talk");
+  await a.fill("#nan", "Toolbox talk: reporting discomfort early");
+  await a.fill("#nal", "Kewdale");
+  await a.fill("#naa", "16");
+  await a.fill("#nah", "1.5");
+  await a.fill("#nam", "Why early reports matter and how to report.");
+  await a.click("button:has-text('Save activity')");
+  await a.waitForSelector("text=1.5 h logged to membership time");
+  await a.reload();
+  check((await a.innerText("main")).includes("Toolbox talk: reporting discomfort early"), "Cam records a toolbox talk with hours");
+  await shot(a, "24-admin-prevention-activities");
+  await a.goto(`${BASE}/admin/prevention/20000000-0000-0000-0000-000000000001?tab=actions`);
+  await a.click("summary:has-text('Add a hazard and action')");
+  await a.fill("#nxz", "Trip hazard from shrink wrap offcuts at dispatch");
+  await a.fill("#nxx", "Add a bin at the wrapping station and clear offcuts each shift");
+  await a.selectOption("#nxr", "medium");
+  await a.fill("#nxd", "2027-01-31");
+  await a.click("button:has-text('Add to register')");
+  await a.waitForSelector("text=Action added to the register");
+  check(true, "Cam adds a hazard and action");
+  await a.reload();
+  check((await a.textContent("main")).includes("Racking repaired by the supplier"), "Cam sees the employer's update on the action");
+  await shot(a, "25-admin-register");
+  await a.goto(`${BASE}/admin/prevention/20000000-0000-0000-0000-000000000001?tab=documents`);
+  await a.setInputFiles("#pfile", { name: "toolbox-talk.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 prevention") });
+  await a.fill("#pdn", "Toolbox talk attendance, December");
+  await a.selectOption("#pdc", "training_record");
+  await a.click("button:has-text('Upload')");
+  await a.waitForSelector("text=Uploaded and shared");
+  check(true, "Cam uploads and shares a prevention document");
+  await a.goto(`${BASE}/admin/employers/20000000-0000-0000-0000-000000000001`);
+  check((await a.innerText("main")).includes("Toolbox talk: reporting discomfort early"), "Activity hours appear in the employer's membership time");
+
   await a.goto(`${BASE}/admin/employers`);
   await a.click(".row:has-text('Coastal') >> text=Details and people");
   await a.waitForSelector("text=Membership time not tied to a case");
@@ -270,6 +336,14 @@ try {
   const gp = await p3.request.get(`${BASE}/documents/00000000-0000-0000-0000-000000000000`, { maxRedirects: 0 });
   check(gp.status() === 404, "Unknown or unshared documents return not found");
   check((await p3.textContent("main")).includes("Employer case update: Jordan Ellis"), "Employer sees the shared letter");
+  await p3.goto(`${BASE}/prevention?tab=documents`);
+  const phref = await p3.locator(".row", { hasText: "Toolbox talk attendance" }).locator("a:has-text('View')").getAttribute("href");
+  const pdl = await p3.request.get(`${BASE}${phref}`, { maxRedirects: 0 });
+  const psigned = pdl.headers().location || "";
+  check(psigned.includes("/storage/v1/object/sign/") && (await (await fetch(psigned)).text()).startsWith("%PDF"), "Employer opens the shared prevention document");
+  await p3.goto(`${BASE}/prevention?tab=activities`);
+  const pv = await p3.innerText("main");
+  check(pv.includes("reporting discomfort early") && !pv.includes("h logged"), "Employer sees the new activity but not its hours");
   await p3.goto(`${BASE}/cases/TH-1042?tab=program`);
   check((await p3.textContent("main")).includes("version 2"), "Employer sees the newly issued program");
   await ctx3.close();
